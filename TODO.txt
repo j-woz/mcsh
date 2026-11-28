@@ -58,6 +58,8 @@ These two don't seem to work:
 = v $(( command ))
 v=$(( command ))
 
+Fix glob mult issue - x=(( $ 2 * 3 ))
+
 = CORE =
 
 See also test/.../About.txt
@@ -72,7 +74,6 @@ Exotic: mcwk: Do something: See test 9201 and notes below REISSUE: 2025-03-13
 default evaluation:  '$x:3' - but handle $PATH
 string buffer type
 fast string appends
-Comma operator in math NEW: 2023-12-05
 Ability to run shell command in math environment (use functions?) NEW: 2023-12-05
 Assignments in calc mode (( $ x = 3 )) NEW 2024-04-13
 Implement $mcsh.version NEW 2023-12-18
@@ -243,3 +244,4 @@ build list_out_item
 2026-11-23 Prompt NEW: 2023-09-09
 2026-11-24 Try GCC generics for mcsh_new(int), mcsh_new(string), etc. NEW 2024-12-06
 2026-11-27 Builtin which NEW: 2023-11-11
+2026-11-28 Comma operator in math NEW: 2023-12-05

@@ -61,7 +61,7 @@
 %token <sval> AND
 %token <sval> OR
 
-%type <node> program lines line expr arglist arg_items ;
+%type <node> program lines line expr expr_seq arglist arg_items ;
 
 %left OR
 %left AND
@@ -104,12 +104,25 @@ line:
                   $$ = NULL;
                 }
         |
-                expr
+                expr_seq
         |
-                line SEMICOLON expr
+                line SEMICOLON expr_seq
                 {
                   // printf("SEMICOLON\n");
                   $$ = mcsh_node_expr_join($1, $3, mcsh_expr_line);
+                }
+                ;
+
+/* The comma operator, as in C: lowest precedence, left to right; the
+   value is the last operand.  It is kept out of expr so that a comma
+   in a function call's argument list still separates arguments. */
+expr_seq:
+                expr
+        |
+                expr_seq COMMA expr
+                {
+                  $$ = mcsh_node_op(MCSH_OP_COMMA, $1, $3,
+                                    mcsh_expr_line);
                 }
                 ;
 
@@ -124,7 +137,7 @@ expr:
                   $$ = mcsh_node_call($1, $3, mcsh_expr_line);
                 }
         |
-                LPAREN expr RPAREN
+                LPAREN expr_seq RPAREN
                 {
                   $$ = $2;
                   // printf("unpack parens\n");

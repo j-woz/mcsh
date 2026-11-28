@@ -4263,7 +4263,8 @@ is_math_op(mcsh_operator op)
     op == MCSH_OP_AND   ||
     op == MCSH_OP_OR    ||
     op == MCSH_OP_TERN  ||
-    op == MCSH_OP_NEG;
+    op == MCSH_OP_NEG   ||
+    op == MCSH_OP_COMMA;
 }
 
 static inline bool eval_ternary(mcsh_vm* vm, mcsh_operator op,
@@ -4501,6 +4502,16 @@ static inline bool
 eval_binary(mcsh_vm* vm, mcsh_operator op, list_array* operands,
             mcsh_value** output, mcsh_status* status)
 {
+  // The comma operator (C-style): evaluate the left operand for its
+  // effects only, then the right operand, whose value is the result.
+  if (op == MCSH_OP_COMMA)
+  {
+    mcsh_expr_eval(vm, operands->data[0], NULL, status);
+    PROPAGATE(status);
+    mcsh_expr_eval(vm, operands->data[1], output, status);
+    PROPAGATE(status);
+    return true;
+  }
   // char t[64];
   mcsh_expr* expr_left  = operands->data[0];
   mcsh_expr* expr_right = operands->data[1];
