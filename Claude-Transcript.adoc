@@ -609,3 +609,38 @@ Open items:
   change and the 9110/9111 edits.  Not re-run since.
 * Unquoted * in calc mode is still globbed by the script.
 * Calc-mode assignment works only inside (( ... )).
+
+== 2026-11-29 15:37:07
+
+=== Work since the restart-state entry
+
+* mcsh -B: confirmed to report MCSH 0.1 and the configure-time git hash,
+  matching $mcsh.version and $mcsh.githash.  The README sample now shows
+  MCSH 0.1.
+* mcsh -v: prints the version number and exits.  Added to the option
+  parser and the help text.  mcc -v also prints a "MCSH CALC" banner
+  first, which is existing behaviour for mcc; not changed.
+* README: documents mcsh -v, $mcsh.version and $mcsh.githash.
+* -: deletes a list item by index (from 0) or a table item by key.
+  Indices refer to the list as it is at each step.  A bad index or
+  missing key raises an exception.  Tests 0408-minus-1 and
+  0408-minus-err-1 pass; README updated.
+* - NAME: an alias for drop NAME (a string target with no other
+  arguments).  Documented in the README.
+* Drop tests: 0409-drop-list-1, 0409-drop-table-1 and 0409-drop-alias-1
+  check that dropping a whole list, table, or name works (they print
+  "dropped").  They do NOT check for memory leaks.  The harness's leak
+  mode (test.sh -l) runs valgrind in summary mode, and its filter
+  removes the leak lines, so the pass does not show leaks.  A direct
+  valgrind run (--leak-check=full) reports many leaks, including
+  start-up and exit ones; the drop-specific share was not isolated.
+  Left open on purpose, to come back to.
+* Git: no tags exist in the repository.  Latest commit dc7c3c0.
+
+== 2026-11-29 15:38:13
+
+=== Process note: run make tags after completing a feature
+
+* When a feature is completed, run `make tags` so that the TAGS file
+  for Emacs (etags) is rebuilt.  Automake provides the target; it is not
+  defined in Makefile.am.  TAGS is untracked in git.

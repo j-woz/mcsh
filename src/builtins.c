@@ -544,6 +544,80 @@ static bool builtin_plus_string(mcsh_bb* bb);
 static bool builtin_plus_list  (mcsh_bb* bb);
 static bool builtin_plus_table (mcsh_bb* bb);
 
+/** - NAME: drop the variable NAME, as drop does.
+    - LIST INDEX... and - TABLE KEY...: delete items from a list (by
+    index, from 0) or a table (by key).)  Each index refers to the list as
+    it is at that step, so delete the higher index first to delete several
+    items.  Raises an exception for an index out of range or a missing key. */
+static bool
+builtin_minus(mcsh_bb* bb)
+{
+  mcsh_vm* vm = bb->module->vm;
+  mcsh_logger* logger = &vm->logger;
+  if (bb->args->size < 2)
+    RAISE(bb->status, NULL, 0, "mcsh.minus",
+          "- requires a list or table");
+  mcsh_value* target = bb->args->data[1];
+  mcsh_resolve(target);
+
+  // - NAME is an alias for drop NAME
+  if (target->type == MCSH_VALUE_STRING)
+  {
+    if (bb->args->size != 2)
+      RAISE(bb->status, NULL, 0, "mcsh.minus",
+            "- NAME takes one name; use - LIST INDEX or - TABLE KEY");
+    return mcsh_drop_variable(bb->module, target->string, bb->status);
+  }
+
+  for (size_t i = 2; i < bb->args->size; i++)
+  {
+    mcsh_value* arg = bb->args->data[i];
+    mcsh_resolve(arg);
+    if (target->type == MCSH_VALUE_LIST)
+    {
+      int64_t index;
+      if (! mcsh_value_integer(arg, &index))
+        RAISE(bb->status, NULL, 0, "mcsh.minus",
+              "- list index must be an int");
+      list_array* L = target->list;
+      if (index < 0 || (size_t) index >= L->size)
+        RAISE(bb->status, NULL, 0, "mcsh.minus",
+              "- list index out of range: %"PRId64, index);
+      mcsh_value* item = L->data[index];
+      for (size_t j = index + 1; j < L->size; j++)
+        L->data[j-1] = L->data[j];
+      L->size--;
+      if (item->refs > 0)
+        mcsh_value_drop(logger, item);
+    }
+    else if (target->type == MCSH_VALUE_TABLE)
+    {
+      buffer B;
+      buffer_init(&B, 64);
+      mcsh_value_buffer(logger, arg, &B);
+      void* data = NULL;
+      bool found = table_remove(target->table, B.data, &data);
+      buffer_finalize(&B);
+      if (! found)
+        RAISE(bb->status, NULL, 0, "mcsh.minus",
+              "- no such key in table");
+      mcsh_value* item = data;
+      if (item->refs > 0)
+        mcsh_value_drop(logger, item);
+    }
+    else
+    {
+      char kind[64];
+      mcsh_value_type_name(target->type, kind);
+      RAISE(bb->status, NULL, 0, "mcsh.minus",
+            "- needs a list or table, given a %s", kind);
+    }
+  }
+  maybe_assign(bb->output, target);
+  bb->status->code = MCSH_OK;
+  return true;
+}
+
 static bool
 builtin_plus(mcsh_bb* bb)
 {
@@ -2083,6 +2157,7 @@ builtins_add()
 {
   table_add(mcsh.builtins, ":",         builtin_noop);
   table_add(mcsh.builtins, "+",         builtin_plus);
+  table_add(mcsh.builtins, "-",         builtin_minus);
   table_add(mcsh.builtins, "++",        builtin_incr);
   table_add(mcsh.builtins, "$",         builtin_expr);
   table_add(mcsh.builtins, "=",         builtin_set);

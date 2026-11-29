@@ -64,6 +64,7 @@ v=$(( command ))
 
 CLAUDE OPUS:
 Fix glob mult issue - x=(( $ 2 * 3 ))  NEW: 2026-11-28
+valgrind sweep - remember drops on data structures
 
 = CORE =
 

@@ -448,6 +448,23 @@ s=(( join $L "," ))
 sort $L                  # sort in place (ints or strings)
 ----
 
+The same `-` command deletes an item from a list by its index (from 0), or
+from a table by its key.  Each index refers to the list as it is at that
+step, so delete the higher index first to delete several items.  An index
+or key that does not exist is an exception:
+
+----
+- $L 1                   # delete index 1 from the list
+- $D key1                # delete key1 from the table D
+----
+
+With a single name, `- NAME` is an alias for `drop NAME`, so it removes that
+variable:
+
+----
+- x                       # same as: drop x
+----
+
 === Tables
 
 ----
@@ -461,6 +478,12 @@ print $T          # {a:1,b:2}
 print $T[a]       # 1       -- look up by key
 print $@T         # [a,b]   -- the keys as a list
 print $#T         # 2       -- size
+----
+
+Delete a key with `-` (see <<_lists,Lists>>):
+
+----
+- $T a                   # remove key a
 ----
 
 == Built-in commands
