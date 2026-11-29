@@ -663,3 +663,25 @@ Open items:
 * Tests: 0410-fallback-1 (runs ls) and 0410-fallback-err-1 (unknown name)
   both pass when run individually.  The full suite was not run.
 * README: the External programs section describes the fallback.
+
+== 2026-11-29 16:04:00
+
+=== MCHP test infrastructure and README section
+
+* test/test-lib.zsh: shared helpers for test runners.  test_directive,
+  test_has_directive, test_missing_expects, test_unexpected_present.
+* test/script/test.sh: its TEST:EXPECT loop now calls the helper.  Two
+  existing tests were run and pass; the full suite was not run.
+* test/hp/test-hp.zsh: runner for the mchp cases in test/hp.  Directives
+  are TEST:EXPECT, TEST:NOEXPECT and TEST:FAIL, written as # comments so
+  the preprocessor blanks them out.  VALGRIND=1 runs mchp under
+  test/vg.sh (plain valgrind, no leak check).
+* test/hp/010-env.mc has directives; it passes.  Checked that the runner
+  fails on missing expected text and on an unexpected success.
+* src/mcsh-hp.c: removed the MCSH HP, read ok and pp: debug prints.
+* README: new section "MCHP: text with embedded values" before
+  Installation.  It describes the <$EXPR> tag, comment handling, and the
+  test/hp runner.  Only <$EXPR> is implemented; <?if ... ?> is copied
+  unchanged.
+* test/hp/200-if-1.mc is not yet passing and was not changed.
+* Earlier slip: a scratch file was written under /tmp (since removed).

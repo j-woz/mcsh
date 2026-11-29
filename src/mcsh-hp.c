@@ -17,7 +17,6 @@ int
 main(int argc, char* argv[])
 {
   setbuf(stdout, NULL);
-  printf("MCSH HP\n");
 
   assert(argc > 0);
   assert(argv[0] != NULL);
@@ -31,10 +30,7 @@ main(int argc, char* argv[])
   bool b = slurp_buffer(stdin, &code);
   assert(b);
 
-  printf("read ok\n");
-
   mcsh_script_preprocess(code.data);
-  printf("pp: %s\n--\n", code.data);
 
   mcsh_hp(&vm, code.data);
 

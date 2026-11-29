@@ -1061,6 +1061,35 @@ Run this from the command line with:
 $ mcsh fib.mc 5
 ----
 
+== MCHP: text with embedded values
+
+`mchp` (MCSH HP, "hypertext processor") copies text from standard input to
+standard output, and evaluates the tags in it.  It reads the whole input,
+then writes it line by line, so the output has the same layout as the
+input, apart from the tags:
+
+----
+$ mchp < page.txt
+----
+
+A tag `<$EXPR>` is replaced by the value of `EXPR`, evaluated as an MCSH
+value.  Here `$PWD` is the current directory, and the rest of the line is
+unchanged:
+
+----
+hello
+<$PWD>
+bye
+----
+
+Any other `<` is copied as it is.  Only the `<$EXPR>` tag is implemented
+so far.
+
+Comments are removed before the text is copied, in the same way as MCSH
+scripts: a `#` at the start of a word starts a comment that runs to the end
+of the line, `/* ... */` is a block comment, and `//` runs to the end of the
+line.  The lines are kept, but their comment text is blank.
+
 == Installation
 
 === Building and testing

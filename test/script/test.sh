@@ -51,6 +51,9 @@ if (( ${#LEAK} )) {
 CMD=$0
 THIS=${${CMD:h}:a}
 
+# Shared helpers (test_missing_expects etc.)
+source $THIS/../test-lib.zsh
+
 cd $THIS/../..
 
 TEST=test/script/$LABEL.mc
@@ -161,23 +164,14 @@ else
 fi
 
 if (( SUCCESS && REDIRECT )) {
-  if grep -q "TEST:EXPECT:" $TEST
+  if test_has_directive $TEST EXPECT
   then
     # NOTE: TEST:EXPECT: output is only tested if redirecting!
-    TEST_EXPECT=$( sed -n 's/.*TEST:EXPECT: \(.*\)/\1/p' $TEST )
-    EXPECTEDS=( ${(f)TEST_EXPECT} )
-    COUNT=1
-    for EXPECTED in $EXPECTEDS
-    do
-      if ! grep -F -q "$EXPECTED" $TEST_OUTPUT
-      then
-        print "test.sh: expected output missing: '$EXPECTED'"
-        SUCCESS=0
-        break
-      fi
-      if (( SUCCESS && VERBOSITY > 1 )) print "TEST OUTPUT $COUNT OK."
-      (( COUNT ++ ))
-    done
+    if ! MISSING=$( test_missing_expects $TEST $TEST_OUTPUT )
+    then
+      print "test.sh: $MISSING"
+      SUCCESS=0
+    fi
   fi
 }
 
