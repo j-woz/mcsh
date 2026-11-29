@@ -1727,6 +1727,57 @@ builtin_which(mcsh_bb* bb)
   return true;
 }
 
+/** Format the builtin's arguments (FORMAT ARGS...) into out */
+static bool
+builtin_format_args(mcsh_bb* bb, buffer* out)
+{
+  if (bb->args->size < 2)
+    RAISE(bb->status, NULL, 0, "mcsh.printf",
+          "requires a format string");
+  mcsh_value* fmt = bb->args->data[1];
+  mcsh_resolve(fmt);
+  TYPE_CHECK(fmt, MCSH_VALUE_STRING, bb->status, "printf", 1,
+             "format must be a string");
+  size_t n = bb->args->size - 2;
+  mcsh_value** args = malloc(sizeof(mcsh_value*) * (n + 1));
+  for (size_t i = 0; i < n; i++)
+  {
+    mcsh_value* v = bb->args->data[i + 2];
+    mcsh_resolve(v);
+    args[i] = v;
+  }
+  mcsh_format(&bb->module->vm->logger, fmt->string, args, n,
+              out, bb->status);
+  free(args);
+  return true;
+}
+
+/** printf FORMAT ARGS...: print the formatted text */
+static bool
+builtin_printf(mcsh_bb* bb)
+{
+  buffer B;
+  buffer_init(&B, 64);
+  builtin_format_args(bb, &B);
+  if (bb->status->code == MCSH_OK)
+    printf("%s", B.data);
+  buffer_finalize(&B);
+  return true;
+}
+
+/** sprintf FORMAT ARGS... and %: the formatted text, as a string */
+static bool
+builtin_sprintf(mcsh_bb* bb)
+{
+  buffer B;
+  buffer_init(&B, 64);
+  builtin_format_args(bb, &B);
+  if (bb->status->code == MCSH_OK)
+    maybe_assign(bb->output, mcsh_value_new_string(B.data));
+  buffer_finalize(&B);
+  return true;
+}
+
 static bool sort_type_check(mcsh_bb* bb, list_array* L,
                             mcsh_value_type* type);
 
@@ -2057,6 +2108,9 @@ builtins_add()
   table_add(mcsh.builtins, "find",      builtin_find);
   table_add(mcsh.builtins, "tilde",     builtin_tilde);
   table_add(mcsh.builtins, "which",     builtin_which);
+  table_add(mcsh.builtins, "printf",    builtin_printf);
+  table_add(mcsh.builtins, "sprintf",   builtin_sprintf);
+  table_add(mcsh.builtins, "%",         builtin_sprintf);
   table_add(mcsh.builtins, "sort",      builtin_sort);
   table_add(mcsh.builtins, "substring", builtin_substring);
   table_add(mcsh.builtins, "sh",        builtin_sh);

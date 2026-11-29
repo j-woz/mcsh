@@ -417,6 +417,23 @@ print (( tilde (( + $HOME "/proj/mcsh" )) ))  # ~/proj/mcsh
 an int, so quote it: `find "0123456789" "2"` searches the quoted text,
 while an unquoted `0123456789` raises an error.
 
+=== Formatting: printf, sprintf, %
+
+`printf FORMAT ARGS...` prints formatted text, and `sprintf FORMAT ARGS...` returns it
+as a string.  `%` is a short name for `sprintf`.  The conversions are the C
+ones: `%d %i %u %x %X %o`, `%c`, `%f %e %g`, with flags, width and precision,
+and `%s`, which takes any value.  `%%` is a percent sign.  The escapes `\n \t
+\\ \"` are processed in the format:
+
+----
+s=(( % "value: %i" 42 ))         # s is "value: 42"
+printf "%-6s|%5.2f\n" ab 3.14159  # ab    |3.14
+print (( sprintf "%x" 255 ))     # ff
+----
+
+An argument that does not fit its conversion, or a wrong number of arguments,
+is an exception.
+
 `tilde` replaces a leading `$HOME` with `~`, matching whole path
 components only.  Other paths are returned unchanged.
 

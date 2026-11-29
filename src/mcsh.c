@@ -5247,3 +5247,169 @@ mcsh_final_status(bool result, mcsh_status* status, int* exit_status)
     }
   }
 }
+
+/** The type name of a value, for error messages */
+static const char*
+fmt_kind(mcsh_value* v)
+{
+  static char t[64];
+  mcsh_value_type_name(v->type, t);
+  return t;
+}
+
+bool
+mcsh_format(mcsh_logger* logger, const char* format,
+            mcsh_value** args, size_t nargs,
+            buffer* out, mcsh_status* status)
+{
+  size_t next = 0;
+  const char* p = format;
+  while (*p != '\0')
+  {
+    // Escapes in the format string: \n \t \\ \"
+    if (*p == '\\' && p[1] != '\0')
+    {
+      switch (p[1])
+      {
+        case 'n':  buffer_catc(out, '\n'); break;
+        case 't':  buffer_catc(out, '\t'); break;
+        case '\\': buffer_catc(out, '\\'); break;
+        case '"':  buffer_catc(out, '"');  break;
+        default:
+          buffer_catc(out, '\\');
+          buffer_catc(out, p[1]);
+      }
+      p += 2;
+      continue;
+    }
+    if (*p != '%')
+    {
+      buffer_catc(out, *p);
+      p++;
+      continue;
+    }
+    p++;
+    if (*p == '%')
+    {
+      buffer_catc(out, '%');
+      p++;
+      continue;
+    }
+    // The conversion spec: %, then flags, width and precision
+    char spec[32];
+    size_t n = 0;
+    spec[n++] = '%';
+    while (*p != '\0' && strchr("-+ #0123456789.", *p) != NULL)
+    {
+      if (n >= sizeof(spec) - 4)
+      {
+        mcsh_raise(status, NULL, 0, "mcsh.format",
+                   "format: conversion specification too long");
+        return true;
+      }
+      spec[n++] = *p++;
+    }
+    spec[n] = '\0';
+    if (*p == '\0')
+    {
+      mcsh_raise(status, NULL, 0, "mcsh.format",
+                 "format: incomplete conversion at end of format");
+      return true;
+    }
+    char conv = *p++;
+    if (next >= nargs)
+    {
+      mcsh_raise(status, NULL, 0, "mcsh.format",
+                 "format: not enough arguments");
+      return true;
+    }
+    mcsh_value* v = args[next++];
+
+    char f[40];
+    char* text = NULL;
+    int len = 0;
+    switch (conv)
+    {
+      case 'd': case 'i': case 'u': case 'x': case 'X': case 'o':
+        if (v->type != MCSH_VALUE_INT && v->type != MCSH_VALUE_BOOL)
+        {
+          mcsh_raise(status, NULL, 0, "mcsh.format",
+                     "format: %%%c needs an int, given a %s",
+                     conv, fmt_kind(v));
+          return true;
+        }
+        snprintf(f, sizeof(f), "%sll%c", spec, conv);
+        if (conv == 'd' || conv == 'i')
+        {
+          len = snprintf(NULL, 0, f, (long long) v->integer);
+          text = malloc(len + 1);
+          snprintf(text, len + 1, f, (long long) v->integer);
+        }
+        else
+        {
+          len = snprintf(NULL, 0, f, (unsigned long long) v->integer);
+          text = malloc(len + 1);
+          snprintf(text, len + 1, f, (unsigned long long) v->integer);
+        }
+        break;
+      case 'c':
+        if (v->type != MCSH_VALUE_INT && v->type != MCSH_VALUE_BOOL)
+        {
+          mcsh_raise(status, NULL, 0, "mcsh.format",
+                     "format: %%c needs an int, given a %s", fmt_kind(v));
+          return true;
+        }
+        snprintf(f, sizeof(f), "%sc", spec);
+        len = snprintf(NULL, 0, f, (int) v->integer);
+        text = malloc(len + 1);
+        snprintf(text, len + 1, f, (int) v->integer);
+        break;
+      case 'f': case 'F': case 'e': case 'E': case 'g': case 'G':
+      {
+        double d;
+        if (v->type == MCSH_VALUE_FLOAT)
+          d = v->number;
+        else if (v->type == MCSH_VALUE_INT)
+          d = (double) v->integer;
+        else
+        {
+          mcsh_raise(status, NULL, 0, "mcsh.format",
+                     "format: %%%c needs a number, given a %s",
+                     conv, fmt_kind(v));
+          return true;
+        }
+        snprintf(f, sizeof(f), "%s%c", spec, conv);
+        len = snprintf(NULL, 0, f, d);
+        text = malloc(len + 1);
+        snprintf(text, len + 1, f, d);
+        break;
+      }
+      case 's':
+      {
+        // Any value, as its text
+        buffer B;
+        buffer_init(&B, 64);
+        mcsh_value_buffer(logger, v, &B);
+        snprintf(f, sizeof(f), "%ss", spec);
+        len = snprintf(NULL, 0, f, B.data);
+        text = malloc(len + 1);
+        snprintf(text, len + 1, f, B.data);
+        buffer_finalize(&B);
+        break;
+      }
+      default:
+        mcsh_raise(status, NULL, 0, "mcsh.format",
+                   "format: unknown conversion: %%%c", conv);
+        return true;
+    }
+    buffer_cat(out, text);
+    free(text);
+  }
+  if (next < nargs)
+  {
+    mcsh_raise(status, NULL, 0, "mcsh.format",
+               "format: too many arguments");
+    return true;
+  }
+  return true;
+}

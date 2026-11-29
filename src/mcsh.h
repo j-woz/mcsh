@@ -401,6 +401,18 @@ bool mcsh_to_float(double* result,
 bool mcsh_value_buffer(mcsh_logger* logger, const mcsh_value* value,
                        buffer* output);
 
+/**
+   Format values as printf does, with the conversions %d %i %u %x %X %o
+   %c %f %e %g (with flags, width and precision), and %s for any value
+   (its text).  %% is a percent sign.  The escapes \n \t \\ \" are
+   processed in the format.  args are the values, in order; raises an
+   exception if an argument does not fit its conversion, or the count is
+   wrong.  Text is appended to out.
+*/
+bool mcsh_format(mcsh_logger* logger, const char* format,
+                 mcsh_value** args, size_t nargs,
+                 buffer* out, mcsh_status* status);
+
 /// We assign numbers for debugging
 typedef enum
 {
