@@ -58,9 +58,9 @@ These two don't seem to work:
 = v $(( command ))
 v=$(( command ))
 
-CLAUDE OPUS: Fix glob mult issue - x=(( $ 2 * 3 ))
-
-Run prompt function before each prompt!  check with cd/pwd
+CLAUDE OPUS:
+Fix glob mult issue - x=(( $ 2 * 3 ))  NEW: 2026-11-28
+Fix add wrappers for cd, pwd           NEW: 2026-11-29
 
 = CORE =
 
@@ -88,12 +88,11 @@ Wait for all jobs NEW 2024-04-21
 Job list as actual list NEW 2024-04-21
 Auto-run shell commands like Tcl NEW 2024-04-21
 Extension functions
-Classes NEW: 2024-12-06: Postponed 2024-04-21
 MCHP <?if expr ?>
+Classes NEW: 2024-12-06: Postponed 2024-04-21
 IPC for forked shells like Python's multiprocessing.Queue
 switch statement NEW 2024-05-07
 Set environment variables: "env" aka "export" NEW 2024-05-09
-Start on manual NEW 2024-05-16
 Support flags in signature for pwgen NEW 2024-08-06
 Start on dev guide NEW 2024-05-16
 List initialization = L (( list a b c )) NEW 2024-06-06
@@ -239,6 +238,7 @@ build list_out_item
 2026-09-28 FIX: Quoted numbers are not strings!
 2026-09-29 calc builtin functions: abs(), round(), pow(), etc.
 2026-10-13 true/false literals - bool type - DEP generics
+2026-11-10 Start on manual/README NEW 2024-05-16
 2026-11-19 Named arguments 'f x=3' NEW: 2023-11-08
 2026-11-19 shift : Note that mcsh_entry has a shift for unknown reason
 2026-11-20 default assignment:  'default x 3' or ':= x 3'
