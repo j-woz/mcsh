@@ -1152,7 +1152,6 @@ static bool
 builtin_os_pwd(mcsh_bb* bb)
 {
   // valgrind_assert(args->size == 1);
-  printf("getcwd: %zi\n", bb->args->size);
   char p[PATH_MAX];
   char* t = getcwd(p, PATH_MAX);
   if (t == NULL)
@@ -1161,7 +1160,7 @@ builtin_os_pwd(mcsh_bb* bb)
     perror("mcsh:");
     return false;
   }
-  printf("getcwd: %s\n", p);
+  printf("%s\n", p);
   mcsh_value* result = mcsh_value_new_string(p);
   *bb->output = result;
   return true;
