@@ -25,11 +25,9 @@ mcsh_exec(UNUSED mcsh_module* module,
   pid_t pid = fork();
   if (pid != 0)
   {
-    show("pid: %i", pid);
     int wstatus;
     waitpid(pid, &wstatus, 0);
     exitcode = WEXITSTATUS(wstatus);
-    show("exitcode: %i", exitcode);
   }
   else
   {

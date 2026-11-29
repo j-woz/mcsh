@@ -685,8 +685,6 @@ variable_parse(context* ctx, variable* v, const char* s)
       int m = n - i;
       v->subname = malloc(m);
       strcpy(v->subname, s+i+1);
-      show("parsed: '%s' -> '%s'.'%s'",
-           s, v->name, v->subname);
       v->type = VARIABLE_MODULE;
       return true;
     }

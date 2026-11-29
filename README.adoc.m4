@@ -556,6 +556,16 @@ directory) and updated by every directory change.
 sh echo HELLO               # run a command line through /bin/sh
 ----
 
+A name that is not a function, builtin or keyword is run as a program, as
+if it were written with `!`.  So `ls` works without the `!`.  The name is
+searched for in `PATH`; if it is not found, the unknown-command exception is
+raised, as for any other unknown name:
+
+----
+ls -l                       # same as: ! ls -l
+nosuchcmd                   # exception: unknown command
+----
+
 === Background jobs
 
 ----

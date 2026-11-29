@@ -2359,12 +2359,27 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
   }
   else
   {
+    // Not a function, builtin or keyword: run it as a program, as the !
+    // builtin does (so "ls" works like "! ls").  The argument list is the
+    // same, with "!" in front.
     LOG(MCSH_LOG_CONTROL, MCSH_INFO,
-        "unknown command: '%s'", command);
-    mcsh_raise(status, NULL, 0, "mcsh.exception.unknown_command",
-               "unknown command: '%s' in %s %s:%i",
-               command, stmt->module->name,
-               stmt->module->source, stmt->line);
+        "run as program: '%s'", command);
+    if (! mcsh_find_program(command))
+    {
+      mcsh_raise(status, NULL, 0, "mcsh.exception.unknown_command",
+                 "unknown command: '%s' in %s %s:%i",
+                 command, stmt->module->name,
+                 stmt->module->source, stmt->line);
+      return true;
+    }
+    mcsh_value* bang = mcsh_value_new_string("!");
+    list_array A;
+    list_array_init(&A, values.size + 1);
+    list_array_add(&A, bang);
+    for (size_t i = 0; i < values.size; i++)
+      list_array_add(&A, values.data[i]);
+    mcsh_builtins_execute(module, &A, output, status);
+    list_array_finalize(&A);
   }
 
   // Need to start ref counting.

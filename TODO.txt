@@ -86,7 +86,6 @@ Properly combine variable evaluation and expansion $+A[2] NEW 2024-04-21
 Expand %j to pid for job j NEW 2024-04-21
 Wait for all jobs NEW 2024-04-21
 Job list as actual list NEW 2024-04-21
-Auto-run shell commands like Tcl NEW 2024-04-21
 Extension functions
 MCHP <?if expr ?>
 Classes NEW: 2024-12-06: Postponed 2024-04-21
@@ -252,3 +251,4 @@ build list_out_item
 2026-11-29 Signature for ints - apply to fib NEW 2024-04-21
 2026-11-29 Implement $mcsh.version NEW 2023-12-18
 2026-11-29 Delete from list, dict NEW 2024-04-21
+2026-11-29 Auto-run shell commands like Tcl NEW 2024-04-21

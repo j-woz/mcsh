@@ -644,3 +644,22 @@ Open items:
 * When a feature is completed, run `make tags` so that the TAGS file
   for Emacs (etags) is rebuilt.  Automake provides the target; it is not
   defined in Makefile.am.  TAGS is untracked in git.
+
+== 2026-11-29 15:47:16
+
+=== Program fallback for unknown commands
+
+* A command name that is not a function, builtin or keyword now runs as a
+  program, as with `! NAME`.  The name is checked on PATH first
+  (mcsh_find_program in builtins.c); if it is not found, the
+  unknown-command exception is raised, as before.  Implemented in the
+  last else of command dispatch in mcsh.c.
+* Known risk: a mistyped function name can run an unrelated program that
+  has the same name on PATH.
+* Output cleanup: the `show:` debug lines printed by the ! builtin
+  (cmd, arguments, pid, exitcode), the open builtin's filename and
+  file-handle lines, and a parsed line in mcsh-data.c are removed or
+  moved to debug logging.
+* Tests: 0410-fallback-1 (runs ls) and 0410-fallback-err-1 (unknown name)
+  both pass when run individually.  The full suite was not run.
+* README: the External programs section describes the fallback.

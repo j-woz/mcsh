@@ -187,7 +187,6 @@ builtin_open(mcsh_bb* bb)
   TYPE_CHECK(value_filename, MCSH_VALUE_STRING, bb->status,
              "open", 1, "must be filename");
   filename = value_filename->string;
-  show("filename: '%s'", filename);
   if (value_mode != NULL)
   {
     TYPE_CHECK(value_mode,     MCSH_VALUE_STRING, bb->status,
@@ -200,7 +199,6 @@ builtin_open(mcsh_bb* bb)
     RAISE(bb->status, NULL, 0, "mcsh.io", "could not open: '%s': %s",
           filename, strerror(errno));
   int64_t fp_int = (int64_t) fp;
-  show("fp_int: %"PRId64, fp_int);
   mcsh_value* result = mcsh_value_new_int(fp_int);
   maybe_assign(bb->output, result);
   return true;
@@ -1752,6 +1750,15 @@ path_find_executable(const char* name, char* found, size_t size)
   return false;
 }
 
+/** True if NAME names a program that can be run: a name with a / must
+    be executable, otherwise it is searched for in $PATH */
+bool
+mcsh_find_program(const char* name)
+{
+  char found[PATH_MAX];
+  return path_find_executable(name, found, sizeof(found));
+}
+
 /** which NAME...: for each name, report "NAME: keyword" for a keyword,
     "NAME: function" (or inplace, or macro) for a defined callable,
     or "NAME: builtin" for a builtin command; otherwise print the
@@ -2060,7 +2067,7 @@ builtin_bang(mcsh_bb* bb)
   buffer_init(&B, 32);
   mcsh_value_buffer(logger, bb->args->data[1], &B);
   char* cmd = buffer_dup(&B);
-  show("cmd: %s", cmd);
+  LOG(MCSH_LOG_BUILTIN, MCSH_DEBUG, "cmd: %s", cmd);
   int i = 2;
   a[0] = cmd;
   for ( ; i < n; i++)
@@ -2068,7 +2075,7 @@ builtin_bang(mcsh_bb* bb)
     buffer_reset(&B);
     mcsh_value_buffer(logger, bb->args->data[i], &B);
     a[i-1] = buffer_dup(&B);
-    show("%i %s", i-1, a[i-1]);
+    LOG(MCSH_LOG_BUILTIN, MCSH_DEBUG, "arg %i: %s", i-1, a[i-1]);
   }
   a[i-1] = NULL;
 
