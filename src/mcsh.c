@@ -3384,6 +3384,8 @@ mcsh_rest_list(mcsh_vm* vm, mcsh_parameters* P)
 static mcsh_value*
 coerce(mcsh_value* value, mcsh_value_type type, bool text)
 {
+  // A variable passed as an argument arrives as a link: check its value
+  mcsh_resolve(value);
   if (value->type == type) return value;
   bool from_text = text && value->type == MCSH_VALUE_STRING;
   int64_t i;
