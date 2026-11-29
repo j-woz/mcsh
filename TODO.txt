@@ -22,7 +22,7 @@ MCSH    ++++
 MCC     +++
 MCPP    ++
 MCHP    +
-MCAWK
+MCK
 MCMAKE
 
 C23: Think about using generics, auto.
@@ -125,29 +125,34 @@ Faster mcsh_to_string that returns pointer to user buffer
 
 = EXOTIC =
 
+Do script/9301 first
+
 Allow blocks as 1st stmt argument - create a scope
 CPP and handle cpp linemarkers
        But only if enabled - 'mcsh -p'
 mchp PHP-like filter mode
     remove comments
-    <?mcsh    ?>
+    <?code CODE ?>
+    <?     CODE ?>
     <$PWD>
     <?if expr ?> text1 <?else> text2 <?end>
     <?foreach token in expr ?> text <?end>
     <?while expr ?> text <?end?>
     <?capture cmd ?> AKA <!cmd>
     <?eval expr> inserts return value
+    <?include $FILE>
 
 mck - AWK-like mode
 
-filter $fp {
-  { expr } { expr }
-}
+Do test script/9201 first
+
+filter  F { expr } { expr }
+stream $F $fp
 
 mcmake - Make-like mode
 
-recipe list_out list_in { exprs }
-build list_out_item
+recipe  R { y1 y2 } { x1 x2 x3 } { ! sh_cmd $x1 $x2 $x3 $y1 $y2 }
+bake   $R { y1.out y2.out } from { x1.in x2.in x3.in }
 
 = DONE =
 

@@ -84,3 +84,5 @@
 9: Applications
 91: Basic control
 92: MCK features
+93: HP features
+94: MCMAKE features

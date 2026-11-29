@@ -1,0 +1,10 @@
+
+000: Plain code
+
+100: Variables
+
+200: Conditionals
+
+300: Loops
+
+400: Shell
