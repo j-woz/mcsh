@@ -3667,7 +3667,7 @@ set_params(list_array* A, mcsh_value* f, mcsh_entry* entry,
 
   for (int i = 0; i < P.count; i++)
   {
-    show("set parameter to stack entry: %i", i);
+    // show("set parameter to stack entry: %i", i);
     char*       name  = P.names[i];
     LOG(MCSH_LOG_DATA, MCSH_TRACE, "param: '%s'", name);
     mcsh_value* value = P.values[i];
