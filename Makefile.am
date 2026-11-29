@@ -117,3 +117,6 @@ lib_libmcsh_a_SOURCES = \
 
 clean-local::
 	rm -fv src/*_.c src/*-grammar.[ch] src/*-lexer.c
+
+# The version is read from VERSION by configure.ac
+EXTRA_DIST = VERSION

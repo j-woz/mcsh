@@ -963,6 +963,8 @@ These read-only variables are always available:
 | `$PWD`        | Working directory (an environment variable).
 | `$mcsh.argc`  | Number of command-line arguments, counting the script name: a script run with no arguments has `argc` 1.
 | `$mcsh.argv`  | List of command-line arguments; `+(( get $mcsh.argv 0 ))+` is the script name.
+| `$mcsh.version` | The version number, from the `VERSION` file (the same as `mcsh -v`).
+| `$mcsh.githash` | The git commit recorded when `configure` ran (the same as `mcsh -B`).
 |===
 
 ----
@@ -1051,9 +1053,16 @@ included, with the readline library version.  Its last section shows
 whether Unicode features are enabled in the current environment, why,
 and the variables that decide it (see <<unicode,Unicode>>).
 
+`mcsh -v` prints only the version number and exits.  The version is set
+in the `VERSION` file at the top of the source tree, and `mcsh -B` reports
+it in its first line.  The git commit in `mcsh -B` (also in the script
+variable `$mcsh.githash`) is taken from git when `configure` runs, so it
+is the commit that was checked out then, with `-dirty` if there were
+uncommitted changes.
+
 ----
 $ mcsh -B
-MCSH 0.0 build information:
+MCSH 0.1 build information:
   configured           2026-11-22 13:07:21
   compiled             Nov 22 2026 13:07:23
   ...

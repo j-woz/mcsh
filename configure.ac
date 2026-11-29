@@ -2,7 +2,7 @@
 # Process this file with autoconf to produce a configure script.
 
 AC_PREREQ([2.69])
-AC_INIT([MCSH], [0.0], [justin@wozniaks.org])
+AC_INIT([MCSH], m4_esyscmd_s([cat VERSION]), [justin@wozniaks.org])
 AC_CONFIG_SRCDIR([src/mcsh.h])
 AC_CONFIG_HEADERS([config.h])
 AM_INIT_AUTOMAKE

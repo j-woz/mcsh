@@ -94,6 +94,7 @@ mcsh_help()
   printf("mcsh: usage:                        \n"
          "      -h         help               \n"
          "      -B         build information  \n"
+         "      -v         version            \n"
          "      -c CMD     run command string \n"
          );
 }
@@ -212,7 +213,7 @@ mcsh_parse_options(unsigned int argc, char* argv[],
   {
     // Leading '+': stop at the first non-option (the script name) so that
     // flags meant for the script (e.g. -f -x) are passed through untouched.
-    int c = getopt(argc, argv, "+Bc:h");
+    int c = getopt(argc, argv, "+Bc:hv");
     if (c == -1) break;
     switch (c)
     {
@@ -221,6 +222,9 @@ mcsh_parse_options(unsigned int argc, char* argv[],
         exit(EXIT_SUCCESS);
       case 'B':
         mcsh_build_info();
+        exit(EXIT_SUCCESS);
+      case 'v':
+        printf("%s\n", PACKAGE_VERSION);
         exit(EXIT_SUCCESS);
       case 'c':
         list_array_add(&cmd_tmp, strdup(optarg));
@@ -392,6 +396,10 @@ mcsh_vm_init_argv(mcsh_vm* vm, int argc, char** argv)
   /*            mcsh_value_construct_list_charppc(vm, argc, argv)); */
   strmap_add(&module_mcsh_value->module->vars,
              "argc", mcsh_value_new_int(argc));
+             strmap_add(&module_mcsh_value->module->vars,
+                        "version", mcsh_value_new_string(PACKAGE_VERSION));
+             strmap_add(&module_mcsh_value->module->vars,
+                        "githash", mcsh_value_new_string(MCSH_BUILD_GIT));
   strmap_add(&module_mcsh_value->module->vars,
              "argv" , mcsh_value_new_list_charppc(vm, argc, argv));
 
@@ -421,6 +429,10 @@ mcsh_vm_init_cmd(mcsh_vm* vm, mcsh_cmd_line* cmd)
   /*            mcsh_value_construct_list_charppc(vm, argc, argv)); */
   strmap_add(&module_mcsh_value->module->vars,
              "argc", mcsh_value_new_int(cmd->argc));
+             strmap_add(&module_mcsh_value->module->vars,
+                        "version", mcsh_value_new_string(PACKAGE_VERSION));
+             strmap_add(&module_mcsh_value->module->vars,
+                        "githash", mcsh_value_new_string(MCSH_BUILD_GIT));
   strmap_add(&module_mcsh_value->module->vars,
              "argv" ,
              mcsh_value_new_list_charppc(vm, cmd->argc,

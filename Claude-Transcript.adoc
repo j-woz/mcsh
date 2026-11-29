@@ -562,3 +562,50 @@ catch-up was written.
   bison's trace instead.  See memory note project_expr_hang.
 * The ~/.mcsh_history fallback and the PWD change are not yet covered by
   tests that check the file contents.
+
+== 2026-11-29 15:30:00
+
+=== State at restart
+
+Recent work, and where it stands:
+
+* printf, sprintf and %: formatting lives in mcsh_format() (mcsh.c,
+  declared in mcsh.h), used by the three builtins.  Escapes \n \t \\ \"
+  are processed in the format.  Tests 0407-printf-1 and -err-1 pass.
+  README section "Formatting: printf, sprintf, %" added.
+* Typed parameters accepted variables passed as links: coerce() now
+  resolves links first.  Test 9111-fib-typed (strictly typed fib) added
+  and passes; the user later edited it (statement form for the computed
+  assignments), and it still passes.
+* Test 9110-fib rewritten to the statement assignment form, untyped.
+  Passes.
+* Assignment forms used in tests: r=0 for constants; the statement form
+  "$ x = $y + $z" for computed values.  The (( $ x = ... )) form only
+  works inside an expression, not as a statement.
+* VERSION file (repo root) holds the version; configure.ac reads it with
+  m4_esyscmd_s([cat VERSION]).  Currently 0.1.  Autoconf caches results
+  and does not notice VERSION changes: rm -rf autom4te.cache before
+  ./bootstrap.  VERSION added to EXTRA_DIST in Makefile.am.
+* $mcsh.version and $mcsh.githash exposed (mcsh.c, both VM setup paths).
+  mcsh -B reports the same values (PACKAGE_STRING and MCSH_BUILD_GIT).
+  The README sample output now shows MCSH 0.1.
+* MCSH_BUILD_GIT is set at configure time (git describe --always
+  --dirty in configure.ac).  It is used by mcsh -B and $mcsh.githash.
+* PWD: shell_pwd_init() (startup) and shell_chdir() (the only chdir,
+  used by os cd) in util.c and util.h.  Startup warns and unsets PWD if
+  getcwd fails.
+* README: comma operator, assignment, which, PWD note and history
+  no-home note added.
+* Settings: additionalDirectories added to permissions in
+  ~/.claude/settings.json.  The user made this edit; it was checked from
+  a paste, because blockReadsOutsideWorkingDirectories blocks reads of
+  that file.
+
+Open items:
+
+* mcsh -B was not re-checked after the version change.  The last check
+  showed MCSH 0.1 and git hash 1a4d792-dirty.
+* The full suite last passed at COUNT=210, before printf, the version
+  change and the 9110/9111 edits.  Not re-run since.
+* Unquoted * in calc mode is still globbed by the script.
+* Calc-mode assignment works only inside (( ... )).

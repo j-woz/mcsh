@@ -80,7 +80,6 @@ default evaluation:  '$x:3' - but handle $PATH
 string buffer type
 fast string appends
 CLAUDE OPUS: Ability to run shell command in math environment (use functions?) NEW: 2023-12-05
-Implement $mcsh.version NEW 2023-12-18
 String interpolation: x=3 ; (( % "x=${x}" )) NEW 2024-04-21
 Properly combine variable evaluation and expansion $+A[2] NEW 2024-04-21
 Delete from list, dict NEW 2024-04-21
@@ -251,3 +250,4 @@ build list_out_item
 2026-11-28 Assignments in calc mode (( $ x = 3 )) NEW 2024-04-13
 2026-11-29 printf/sprintf - % command NEW 2024-04-21
 2026-11-29 Signature for ints - apply to fib NEW 2024-04-21
+2026-11-29 Implement $mcsh.version NEW 2023-12-18
