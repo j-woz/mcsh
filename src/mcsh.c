@@ -78,6 +78,7 @@ static bool system_init(mcsh_system* state);
 bool
 mcsh_init()
 {
+  shell_pwd_init();  // PWD must be right before any code reads it
   bool rc = system_init(&mcsh);
   if (!rc) return false;
   mcsh_builtins_init();

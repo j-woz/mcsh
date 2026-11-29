@@ -480,3 +480,85 @@ form `YYYY-MM-DD HH:MM:SS`, with no time zone (America/Chicago).
   macOS lacks.  On macOS CI (built without readline) UI tests are
   skipped before those run, but a macOS build with readline would fail
   them.
+
+== 2026-11-29 14:29:49
+
+=== Catch-up: work from 2026-11-23 to 2026-11-29
+
+Entries here are grouped by topic, not by time; the time is when this
+catch-up was written.
+
+==== Build and test
+
+* Full suite runs use `VALGRIND=0`.  The user asked not to run the full
+  suite without asking; single tests were run with `test.sh -o LABEL`.
+* test-all.zsh and test.sh export `MCSH_AUTO=0`, so tests ignore the
+  user's automatic files (for example ~/.config/mcsh/start.mc).
+
+==== Builtins and language
+
+* `tilde PATH`: replaces a leading $HOME with `~` (whole path components
+  only).  Test 3801.
+* `os stat PATH`: a table of stat fields; `type` is file/dir/chr/blk/
+  fifo/sock/other.  On failure the table holds only `error`, the errno
+  name (ENOENT etc.), or `errno=N` for unnamed values.  Test 3802.
+* `mcsh_value_new(v)` (moved from mcsh.c into mcsh.h, vm argument
+  removed); used by the os stat code.  The `mcsh_new` experiment was
+  dropped in favour of it.
+* `find` rejects non-string arguments (a bare 0123 is an int and used to
+  crash).  Test 3803.  README notes that find arguments must be quoted.
+* `signature` bool flags with no default are `false` when absent.
+* `which NAME...`: reports keyword, function/inplace/macro (with its
+  signature and body, via the existing dump functions), builtin, or the
+  PATH executable; "not found" otherwise.  Test 3804.
+* Comma operator in calc mode, as in C: lowest precedence, left to
+  right, value is the last operand.  Function-call arguments are
+  unaffected.  Test 0404-comma-1.
+* Assignment in calc mode: `$ x = 3`, chained, and with a comma sequence
+  as value (`x = ( 2, 4 )` gives 4).  The target must be a bare name
+  (`3 = 4` is a syntax error; test 0406-assign-err-3).  Tests 0405,
+  0406.  The name check is at parse time; the comments in the grammar
+  describe the alternative and what would need to change.
+
+==== Bugs fixed
+
+* Calc-mode syntax errors hung (for example `$ 1 + x = 3`).  Cause: the
+  `lines` grammar rule could reduce an empty line without consuming
+  input, so bison looped on the error.  Fix: `lines` now takes a
+  non-empty line or a bare NL.  Test 0406-assign-err-1 and -2.
+* Readline history was not saved: readline's append_history does not
+  create the file.  Now falls back to write_history on the first line.
+* History fallback is the file $HOME/.mcsh_history.  With no home
+  directory, mcsh warns and writes no history.
+* Debug output removed from the normal run path: unconditional printf
+  calls in the interpreter were removed or moved to mcsh_log/LOG.
+  variable_print() was kept on the user's request.
+
+==== PWD
+
+* `$PWD` was stale after `os cd`: the inherited environment PWD shadows
+  specials, and nothing updated it.
+* Tried a read-only PWD special (like $random) first; the user asked for
+  the shell approach instead, so it was removed.
+* Shell approach, in src/util.c: `shell_pwd_init()` runs at startup
+  (from mcsh_init) and replaces an inherited PWD that does not name the
+  current directory.  `shell_chdir()` is the only way mcsh changes
+  directory; `os cd` uses it.  Notes in util.h say future code must use
+  it.
+* getcwd failures: startup warns and unsets PWD; shell_chdir unsets PWD
+  and returns false (the directory changed but cannot be named).
+* Test 3805 expects "test/script" only: under valgrind, vg.sed strips the
+  repository prefix from output, so an absolute path would not match.
+
+==== Open items
+
+* Unquoted `*` in calc mode is globbed by the script before the
+  expression is parsed, so `$ 3 * 4` gives 4.  Not fixed.
+* `1 * x = 3` and `1 + x` (a pointer-sized result) look wrong.  Not
+  checked further.
+* Calc-mode error handling: the parser reports syntax errors but
+  bison's default reductions can still delay them; not reviewed.
+* gdb cannot attach here (Yama ptrace_scope).  Tracing was done with
+  bison's trace instead.  See memory note project_expr_hang.
+* The ~/.mcsh_history fallback and the PWD change are not yet covered by
+  tests that check the file contents.

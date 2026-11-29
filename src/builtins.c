@@ -1175,8 +1175,10 @@ builtin_os_cd(mcsh_bb* bb)
   mcsh_resolve(path);
   TYPE_CHECK(path, MCSH_VALUE_STRING, bb->status, "cd", 2,
              "argument must be a string directory name");
-  int rc = chdir(path->string);
-  RAISE_IF(rc != 0, bb->status, NULL, 0, "mcsh.os",
+  // Use shell_chdir(), never chdir():
+  //     it keeps the environment's PWD right.
+  bool ok = shell_chdir(path->string);
+  RAISE_IF(!ok, bb->status, NULL, 0, "mcsh.os",
            "could not cd to: '%s' : %s",
            path->string, strerror(errno));
   *bb->output = &mcsh_null;

@@ -4,11 +4,13 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "util.h"
 
@@ -270,4 +272,43 @@ trim_right(char* s)
   }
 
   return s;
+}
+
+void
+shell_pwd_init(void)
+{
+  char cwd[PATH_MAX];
+  if (getcwd(cwd, sizeof(cwd)) == NULL)
+  {
+    // Cannot name the directory (removed, or not readable): do not leave
+    // a stale PWD in the environment.
+    fprintf(stderr, "mcsh: warning: "
+            "cannot determine the current directory: %s: "
+            "PWD is unset\n", strerror(errno));
+    unsetenv("PWD");
+    return;
+  }
+  const char* pwd = getenv("PWD");
+  struct stat a, b;
+  if (pwd != NULL && stat(pwd, &a) == 0 && stat(".", &b) == 0 &&
+      a.st_dev == b.st_dev && a.st_ino == b.st_ino)
+    return;
+  setenv("PWD", cwd, 1);
+}
+
+
+bool
+shell_chdir(const char* path)
+{
+  if (chdir(path) != 0)
+    return false;
+  char cwd[PATH_MAX];
+  if (getcwd(cwd, sizeof(cwd)) == NULL)
+  {
+    // The directory changed, but cannot be named: no stale PWD is left.
+    unsetenv("PWD");
+    return false;
+  }
+  setenv("PWD", cwd, 1);
+  return true;
 }

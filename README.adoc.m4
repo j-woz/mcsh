@@ -264,6 +264,8 @@ print (( $ ( 1 + 5 ) / 3 ))  # 2   -- parentheses group
 | `== != < > <= >=` | Comparisons (yield `1`/`0`)
 | `&& \|\|`      | Logical and / or (yield `1`/`0`)
 | `c ? a : b`    | Ternary conditional
+| `a, b`         | Comma: evaluates `a`, then `b`; the value is `b` (as in C)
+| `x = e`        | Assignment: sets `x` to `e`; the value is `e` (as in C)
 |===
 
 ----
@@ -273,6 +275,17 @@ print (( $ 1 < 2 && 3 < 4 ))         # 1
 ----
 
 Comparison and logical operators return integer `1`/`0`, not `bool`.
+
+The comma operator and assignment work as in C.  The comma has the lowest
+precedence, so `x = 2, 4` sets `x` to 2 and the value is 4; use parentheses
+to assign the sequence's value: `x = (2, 4)` sets `x` to 4.  An assignment's
+target must be a bare name:
+
+----
+print (( $ 2+3 , 5+9 ))          # 14
+print (( $ x = (2, 4) ))         # 4, and x is 4
+print (( $ 3 = 4 ))              # error: assignment target must be a name
+----
 
 A quoted string literal is rejected as an arithmetic operand:
 
@@ -491,6 +504,10 @@ print error $s[error]       # ENOENT
 print $+s[error]            # 1: the key is present
 ----
 
+`os cd` changes the directory and `$PWD` follows it, as in a shell: `$PWD`
+is set at startup (replacing an inherited value that is not the current
+directory) and updated by every directory change.
+
 [[external_programs]]
 === External programs
 
@@ -550,6 +567,18 @@ The builtin form of assignment, `= name value`, also works and means the same as
 
 ----
  := x 3          # same as default x 3
+----
+
+==== Finding a name: `which`
+
+`which NAME...` reports what each name is.  A keyword is reported as
+`keyword`; a defined function, inplace or macro as its kind, followed by its
+signature and body; a builtin as `builtin`; otherwise the first executable
+of that name in `PATH` is printed, or `not found`.  The result is the number
+of names not found:
+
+----
+which if print nosuchthing
 ----
 
 == Control flow
@@ -1081,7 +1110,8 @@ library, including Ctrl-R for reverse search through history.  Scripts and
 Each non-empty line entered at the prompt is added to the history and
 appended to a history file, so history carries over between sessions.  The
 file is `mcsh.history` in `~/.config/mcsh` if that directory exists;
-otherwise in `~/.mcsh_history`.
+otherwise in the file `~/.mcsh_history`.  If there is no home directory,
+mcsh warns and does not save history.
 
 Readline also sets the character-type locale from the environment before
 it reads a line, so multibyte characters such as the shamrock are handled

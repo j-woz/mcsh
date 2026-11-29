@@ -291,6 +291,27 @@ bool is_boolean(const char* s, bool* output);
 bool getenv_boolean(const char* name, bool dflt, bool* result);
 
 /**
+   At startup, as a shell does: if the inherited PWD does not name the
+   current directory, set PWD to the real current directory.
+*/
+void shell_pwd_init(void);
+
+/**
+   Change the current directory to path, and set the environment's PWD to
+   the new directory, as a shell does.
+
+   NOTE: every change of directory in mcsh must go through this function
+   (never call chdir() directly), so that $PWD is never stale.  $PWD is a
+   plain environment variable, not a special, so this is what keeps it
+   right.
+
+   @return True on success.  False if the directory could not be changed,
+   or if it changed but its name cannot be read (then PWD is unset and
+   errno is set).
+*/
+bool shell_chdir(const char* path);
+
+/**
    Remove whitespace from right side of input s in-place.
    Return s.
 */
