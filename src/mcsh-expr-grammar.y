@@ -5,6 +5,7 @@
 
 %{
   #include <assert.h>
+  #include <ctype.h>
   #include <stdio.h>
   #include <stdlib.h>
 
@@ -17,6 +18,22 @@
   extern int   mcsh_expr_line;
 
   void yyerror(const char* message);
+
+  /* True if s is a bare name: a letter or _, then letters, digits or _.
+     Used by the assign rule to reject targets such as 3 or "s".  The
+     check is made here, while parsing, so the error is reported as a
+     syntax error with the rest of the parse.  The alternative is to
+     check at evaluation (eval_binary, MCSH_OP_ASSIGN): then 3 = 4 would
+     parse and fail only when run, with a different error.  The test
+     0406-assign-err-3 expects the message text below, so change both
+     if the check moves.  */
+  static int expr_is_name(const char* s)
+  {
+    if (! (isalpha((unsigned char) s[0]) || s[0] == '_')) return 0;
+    for (const char* p = s; *p; p++)
+      if (! (isalnum((unsigned char) *p) || *p == '_')) return 0;
+    return 1;
+  }
 %}
 
 %define api.prefix {mcsh_expr_}
@@ -40,6 +57,7 @@
 %token LPAREN
 %token RPAREN
 %token COMMA
+%token ASSIGN
 %token NL
 %token END
 %token SEMICOLON
@@ -61,8 +79,9 @@
 %token <sval> AND
 %token <sval> OR
 
-%type <node> program lines line expr expr_seq arglist arg_items ;
+%type <node> program lines nonempty_line expr expr_seq assign arglist arg_items ;
 
+%right ASSIGN
 %left OR
 %left AND
 %left EQ NE LT GT LE GE
@@ -82,33 +101,27 @@ program: lines END {
 
 lines: %empty {
   $$ = NULL;
-  // printf("lines EMPTY\n");
  }
         |
-                lines line
+                lines nonempty_line
                 {
                   $$ = mcsh_node_expr_join($1, $2, mcsh_expr_line);
                 }
                 ;
         |
-                lines line NL
+                lines NL
                 {
-                  $$ = mcsh_node_expr_join($1, $2, mcsh_expr_line);
+                  $$ = $1;
                 }
                 ;
 
-line:
-                %empty
-                {
-                  // printf("EMPTY LINE\n");
-                  $$ = NULL;
-                }
-        |
+/* A line that is not empty: an empty line must consume its NL (in
+   lines NL), or the parser can reduce forever on a syntax error. */
+nonempty_line:
                 expr_seq
         |
-                line SEMICOLON expr_seq
+                nonempty_line SEMICOLON expr_seq
                 {
-                  // printf("SEMICOLON\n");
                   $$ = mcsh_node_expr_join($1, $3, mcsh_expr_line);
                 }
                 ;
@@ -117,13 +130,31 @@ line:
    value is the last operand.  It is kept out of expr so that a comma
    in a function call's argument list still separates arguments. */
 expr_seq:
-                expr
+                assign
         |
-                expr_seq COMMA expr
+                expr_seq COMMA assign
                 {
                   $$ = mcsh_node_op(MCSH_OP_COMMA, $1, $3,
                                     mcsh_expr_line);
                 }
+                ;
+
+/* Assignment, as in C: the target is a bare name and the result is the
+   value.  Only here, not inside operators, so 1 + x = 3 is an error. */
+assign:
+                TOKEN ASSIGN assign
+                {
+                  // Parse-time check (see expr_is_name).  yyerror() marks the
+                  // parse as failed; the node is still built, and
+                  // mcsh_expr_scan() then reports the error.
+                  if (! expr_is_name($1))
+                    yyerror("syntax error: assignment target must be a name");
+                  $$ = mcsh_node_op(MCSH_OP_ASSIGN,
+                                    mcsh_expr_node_token($1, mcsh_expr_line),
+                                    $3, mcsh_expr_line);
+                }
+        |
+                expr
                 ;
 
 expr:

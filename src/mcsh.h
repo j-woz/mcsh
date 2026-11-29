@@ -198,7 +198,8 @@ typedef enum
   MCSH_OP_AND      = 106,
   MCSH_OP_OR       = 107,
   MCSH_OP_TERN     = 200,
-  MCSH_OP_COMMA    = 300
+  MCSH_OP_COMMA    = 300,
+  MCSH_OP_ASSIGN   = 301
 } mcsh_operator;
 
 static UNUSED void
@@ -206,6 +207,9 @@ op_to_string(char* s, mcsh_operator op)
 {
   switch (op)
   {
+    case MCSH_OP_ASSIGN:
+      strcpy(s, "=");
+      break;
     case MCSH_OP_COMMA:
       strcpy(s, ",");
       break;

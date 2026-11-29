@@ -58,7 +58,9 @@ These two don't seem to work:
 = v $(( command ))
 v=$(( command ))
 
-Fix glob mult issue - x=(( $ 2 * 3 ))
+CLAUDE OPUS: Fix glob mult issue - x=(( $ 2 * 3 ))
+
+Run prompt function before each prompt!  check with cd/pwd
 
 = CORE =
 
@@ -75,7 +77,6 @@ default evaluation:  '$x:3' - but handle $PATH
 string buffer type
 fast string appends
 Ability to run shell command in math environment (use functions?) NEW: 2023-12-05
-Assignments in calc mode (( $ x = 3 )) NEW 2024-04-13
 Implement $mcsh.version NEW 2023-12-18
 printf/sprintf - % command NEW 2024-04-21
 String interpolation: x=3 ; (( % "x=${x}" )) NEW 2024-04-21
@@ -245,3 +246,4 @@ build list_out_item
 2026-11-24 Try GCC generics for mcsh_new(int), mcsh_new(string), etc. NEW 2024-12-06
 2026-11-27 Builtin which NEW: 2023-11-11
 2026-11-28 Comma operator in math NEW: 2023-12-05
+2026-11-28 Assignments in calc mode (( $ x = 3 )) NEW 2024-04-13

@@ -38,6 +38,7 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
 "," { return COMMA; }
 
 "==" { return EQ; }
+"=" { return ASSIGN; }
 "!=" { return NE; }
 "<"  { return LT; }
 ">"  { return GT; }

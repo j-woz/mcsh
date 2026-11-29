@@ -4264,7 +4264,8 @@ is_math_op(mcsh_operator op)
     op == MCSH_OP_OR    ||
     op == MCSH_OP_TERN  ||
     op == MCSH_OP_NEG   ||
-    op == MCSH_OP_COMMA;
+    op == MCSH_OP_COMMA ||
+    op == MCSH_OP_ASSIGN;
 }
 
 static inline bool eval_ternary(mcsh_vm* vm, mcsh_operator op,
@@ -4510,6 +4511,19 @@ eval_binary(mcsh_vm* vm, mcsh_operator op, list_array* operands,
     PROPAGATE(status);
     mcsh_expr_eval(vm, operands->data[1], output, status);
     PROPAGATE(status);
+    return true;
+  }
+  // Assignment: the target is a bare name; the value is also the result.
+  // The name is set in the current frame, as with the = statement.
+  if (op == MCSH_OP_ASSIGN)
+  {
+    mcsh_expr* target = operands->data[0];
+    mcsh_value* value = NULL;
+    mcsh_expr_eval(vm, operands->data[1], &value, status);
+    PROPAGATE(status);
+    mcsh_set_value(vm->main, target->children.data[0], value, status);
+    PROPAGATE(status);
+    maybe_assign(output, value);
     return true;
   }
   // char t[64];
