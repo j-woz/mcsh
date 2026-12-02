@@ -97,7 +97,6 @@ subcmd_parent(mcsh_module* module, mcsh_value** output, int* pipefd,
   buffer_init(&B, chunk);
   close(pipefd[1]);
   char t[chunk];
-  size_t total = 0;
   while (true)
   {
     memset(t, '\0', chunk);
@@ -110,7 +109,6 @@ subcmd_parent(mcsh_module* module, mcsh_value** output, int* pipefd,
       abort();
     }
     buffer_cat(&B, t);
-    total += count;
   }
   char* data = buffer_dup(&B);
   // printf("parent: read: %zi '%s'\n", total, data);
