@@ -11,7 +11,8 @@ bool mcsh_exec(UNUSED mcsh_module* module,
 bool mcsh_subcmd_capture(mcsh_module* module,
                          mcsh_stmts* stmts,
                          mcsh_value** output,
-                         mcsh_status* status);
+                         mcsh_status* status,
+                         int64_t* exit_code);
 
 bool mcsh_bg(mcsh_module* module,
              mcsh_stmts* stmts,

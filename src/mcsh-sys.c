@@ -47,46 +47,54 @@ mcsh_exec(UNUSED mcsh_module* module,
 }
 
 static bool subcmd_parent(mcsh_module* module, mcsh_value** output,
-                          int* pipefd, pid_t pid);
+                          int* pipefd, pid_t pid,
+                          int statfd, mcsh_status* status,
+                          int64_t* exit_code);
 
 static bool subcmd_child(mcsh_module* module, mcsh_stmts* stmts,
-                         mcsh_status* status, int* pipefd);
+                         mcsh_status* status, int* pipefd, int statfd);
 
 bool
 mcsh_subcmd_capture(mcsh_module* module,
                     mcsh_stmts* stmts,
                     mcsh_value** output,
-                    mcsh_status* status)
+                    mcsh_status* status,
+                    int64_t* exit_code)
 {
-  printf("subcmd_capture ...\n");
   int pipefd[2]; // 0=read, 1=write
+  int statfd[2]; // how the code ended: 0=read, 1=write
   int rc;
   rc = pipe(pipefd);
+  assert(rc == 0);
+  rc = pipe(statfd);
   assert(rc == 0);
   fflush(stdout);
   fflush(stderr);
   pid_t pid = fork();
   if (pid != 0)
   {
-    rc = subcmd_parent(module, output, pipefd, pid);
+    close(statfd[1]);
+    rc = subcmd_parent(module, output, pipefd, pid, statfd[0], status,
+                       exit_code);
     assert(rc);
   }
   else
   {
-    rc = subcmd_child(module, stmts, status, pipefd);
-    assert(rc);
+    close(statfd[0]);
+    rc = subcmd_child(module, stmts, status, pipefd, statfd[1]);
+    // The child ends here: it must not go on to run the rest of the program
+    _exit(0);
   }
-  status->code = MCSH_OK;
   return true;
 }
 
 bool
 subcmd_parent(mcsh_module* module, mcsh_value** output, int* pipefd,
-              pid_t pid)
+              pid_t pid, int statfd, mcsh_status* status,
+              int64_t* exit_code)
 {
   buffer B;
   buffer_init(&B, chunk);
-  printf("parent\n");
   close(pipefd[1]);
   char t[chunk];
   size_t total = 0;
@@ -106,10 +114,28 @@ subcmd_parent(mcsh_module* module, mcsh_value** output, int* pipefd,
   }
   char* data = buffer_dup(&B);
   // printf("parent: read: %zi '%s'\n", total, data);
-  printf("parent: read: %zi\n", total);
   buffer_finalize(&B);
   *output = mcsh_value_new_string(data);
   close(pipefd[0]);
+
+  // How the code ended, as the child wrote it: ok, exit N, or exception TEXT
+  char how[1024] = "";
+  size_t got = 0;
+  ssize_t r;
+  while ((r = read(statfd, how + got, sizeof(how) - 1 - got)) > 0)
+    got += r;
+  how[got] = '\0';
+  close(statfd);
+  // exit N ends only the subshell: the parent's status stays OK, and the
+  // code is given to the caller (if it asked for it)
+  status->code = MCSH_OK;
+  if (strncmp(how, "exit ", 5) == 0)
+  {
+    if (exit_code != NULL)
+      *exit_code = atoll(how + 5);
+  }
+  else if (strncmp(how, "exception ", 10) == 0)
+    mcsh_raise(status, NULL, 0, "mcsh.exception.code", "%s", how + 10);
   int wstatus;
   waitpid(pid, &wstatus, 0);
   return true;
@@ -117,7 +143,7 @@ subcmd_parent(mcsh_module* module, mcsh_value** output, int* pipefd,
 
 bool
 subcmd_child(mcsh_module* module, mcsh_stmts* stmts,
-             mcsh_status* status, int* pipefd)
+             mcsh_status* status, int* pipefd, int statfd)
 {
   // printf("child\n");
   close(pipefd[0]);
@@ -136,6 +162,23 @@ subcmd_child(mcsh_module* module, mcsh_stmts* stmts,
 
   fflush(stdout);
   close(pipefd[1]);
+
+  // Tell the parent how the code ended
+  char how[1024];
+  if (status->code == MCSH_EXIT)
+  {
+    int64_t code = 0;
+    if (status->value != NULL)
+      mcsh_value_integer(status->value, &code);
+    snprintf(how, sizeof(how), "exit %"PRId64, code);
+  }
+  else if (status->code == MCSH_EXCEPTION)
+    snprintf(how, sizeof(how), "exception %s", status->exception->text);
+  else
+    snprintf(how, sizeof(how), "ok");
+  ssize_t w = write(statfd, how, strlen(how));
+  (void) w;
+  close(statfd);
   return true;
 }
 

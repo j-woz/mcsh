@@ -788,7 +788,7 @@ void mcsh_exception_reset(mcsh_status* status);
 void mcsh_module_end(void);
 
 /** HP: Hypertext Processing */
-void mcsh_hp(mcsh_vm* vm, const char* text);
+void mcsh_hp(mcsh_vm* vm, const char* text, mcsh_status* status);
 
 static inline void
 mcsh_value_init(mcsh_value* value)

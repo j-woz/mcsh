@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -1294,11 +1295,13 @@ mcsh_module_end()
   /*        mcsh.parse_state.target->module->stmts.stmts.size); */
 }
 
-static void hp_directive(mcsh_vm* vm, buffer* line, const char** start);
+static void hp_tag(mcsh_vm* vm, buffer* line, const char** start,
+                   mcsh_status* status);
 
 void
-mcsh_hp(mcsh_vm* vm, const char* text)
+mcsh_hp(mcsh_vm* vm, const char* text, mcsh_status* status)
 {
+  status->code = MCSH_OK;
   buffer line;
   buffer_init(&line, 128);
   const char* p = text;
@@ -1315,7 +1318,10 @@ mcsh_hp(mcsh_vm* vm, const char* text)
         done = true;
         break;
       case '<':
-        hp_directive(vm, &line, &p);
+        hp_tag(vm, &line, &p, status);
+        // An exception or exit stops the output here
+        if (status->code != MCSH_OK)
+          done = true;
         break;
       default:
         buffer_catc(&line, *p);
@@ -1323,19 +1329,108 @@ mcsh_hp(mcsh_vm* vm, const char* text)
     }
     p++;
   }
+  // Text after the last newline (or after an error) is still output
+  if (line.length > 0)
+    puts(line.data);
 }
 
 static void hp_variable(mcsh_vm* vm, buffer* line,
                         const char** start);
 
+/** A <? tag that is not code: a directive name from the spec that is not
+    implemented yet is copied unchanged; any other name is an error, which
+    is put in the output in place of the whole tag. */
 static void
-hp_directive(mcsh_vm* vm, buffer* line, const char** start)
+hp_unknown(const char** start, mcsh_status* status)
+{
+  static const char* known[] =
+    { "if", "else", "end", "foreach", "while", "capture", "eval", "=",
+      "include", NULL };
+  const char* p = *start + 2;   // after "<?"
+  char name[32];
+  size_t n = 0;
+  if (*p == '=')
+    name[n++] = *p;
+  else
+    while (isalpha((unsigned char) p[n]) && n < sizeof(name) - 1)
+    {
+      name[n] = p[n];
+      n++;
+    }
+  name[n] = '\0';
+  const char* end = strstr(*start, "?>");
+  if (end != NULL)
+    *start = end + 1;   // at the closing '>', which mcsh_hp steps past
+  for (int i = 0; known[i] != NULL; i++)
+    if (strcmp(name, known[i]) == 0)
+    {
+      mcsh_raise(status, NULL, 0, "mchp.directive",
+                 "MCHP directive <?%s...?> is not implemented yet.", name);
+      return;
+    }
+  mcsh_raise(status, NULL, 0, "mchp.directive",
+             "MCHP directive <?%s...?> is not recognized.", name);
+}
+
+/** <?code CODE ?> and <? CODE ?>: run CODE as MCSH code and put what it
+    prints in place of the tag.  Other <? tags are copied unchanged. */
+static void
+hp_directive(mcsh_vm* vm, buffer* line, const char** start,
+             mcsh_status* status)
+{
+  const char* p = *start + 2;   // after "<?"
+  if (strncmp(p, "code", 4) == 0 && (p[4] == ' ' || p[4] == '\t'))
+    p += 4;
+  else if (*p != ' ' && *p != '\t')
+  {
+    hp_unknown(start, status);
+    return;
+  }
+  const char* end = strstr(p, "?>");
+  if (end == NULL)
+  {
+    buffer_catc(line, '<');
+    return;
+  }
+  size_t n = end - p;
+  char* code = malloc(n + 1);
+  memcpy(code, p, n);
+  code[n] = '\0';
+  mcsh_stmts stmts;
+  mcsh_stmts_init(&stmts);
+  mcsh_source_parse("(mchp)", code, vm->main, &stmts);
+
+  mcsh_value* result = NULL;
+  // Run from the first statement; restore the module's resume point
+  int saved = vm->main->instruction;
+  vm->main->instruction = 0;
+  mcsh_subcmd_capture(vm->main, &stmts, &result, status, NULL);
+  vm->main->instruction = saved;
+  if (result != NULL)
+    mcsh_value_buffer(&vm->logger, result, line);
+
+  free(code);
+  *start = end + 1;   // at the closing '>', which mcsh_hp steps past
+}
+
+static void
+hp_tag(mcsh_vm* vm, buffer* line, const char** start,
+       mcsh_status* status)
 {
   const char* p = *start;
   switch (*(p+1))
   {
     case '$':
       hp_variable(vm, line, start);
+      break;
+    case '?':
+      hp_directive(vm, line, start, status);
+      // An uncaught exception ends the output, with its message in place
+      if (status->code == MCSH_EXCEPTION)
+      {
+        buffer_cat(line, "ERROR: ");
+        buffer_cat(line, status->exception->text);
+      }
       break;
     default:
       buffer_catc(line, '<');
@@ -2234,7 +2329,6 @@ mcsh_stmts_execute(mcsh_module* module, mcsh_stmts* stmts,
         // printf("execute: stmt exited!\n");
         return true;
       case MCSH_EXCEPTION:
-        printf("execute: exception!\n");
         return true;
       default:
         ;
@@ -2540,7 +2634,7 @@ do_token(mcsh_logger* logger, mcsh_module* module,
       LOG(MCSH_LOG_EVAL, MCSH_DEBUG,
                "subcmd execute...\n");
       stmts = &token->data.subcmd->stmts;
-      mcsh_subcmd_capture(module, stmts, &value, status);
+      mcsh_subcmd_capture(module, stmts, &value, status, NULL);
       // printf("value: %p\n", value);
       list_array_add(values, value);
       // printf("subcmd execute: '%s'\n", value->string);

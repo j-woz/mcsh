@@ -32,10 +32,23 @@ main(int argc, char* argv[])
 
   mcsh_script_preprocess(code.data);
 
-  mcsh_hp(&vm, code.data);
+  mcsh_status status;
+  mcsh_status_init(&status);
+  mcsh_hp(&vm, code.data, &status);
+  // exit N in the code ends mchp with N; an uncaught exception gives 1
+  int rc = EXIT_SUCCESS;
+  if (status.code == MCSH_EXIT)
+  {
+    int64_t exit_code = EXIT_SUCCESS;
+    if (status.value != NULL)
+      mcsh_value_integer(status.value, &exit_code);
+    rc = (int) exit_code;
+  }
+  else if (status.code == MCSH_EXCEPTION)
+    rc = EXIT_FAILURE;
 
   buffer_finalize(&code);
 
   mcsh_finalize();
-  return EXIT_SUCCESS;
+  return rc;
 }

@@ -131,16 +131,43 @@ Allow blocks as 1st stmt argument - create a scope
 CPP and handle cpp linemarkers
        But only if enabled - 'mcsh -p'
 mchp PHP-like filter mode
-    remove comments
-    <?code CODE ?>
-    <?     CODE ?>
-    <$PWD>
-    <?if expr ?> text1 <?else> text2 <?end>
-    <?foreach token in expr ?> text <?end>
-    <?while expr ?> text <?end?>
-    <?capture cmd ?> AKA <!cmd>
-    <?eval expr> inserts return value
-    <?include $FILE>
+remove comments
+<?code CODE ?>
+<?     CODE ?>
+These run the CODE and substitute any stdout (or nothing)
+
+<$PWD>
+This substitutes a variable value
+
+<?if EXPR ?> text1 <?else?> text2 <?end?>
+<?if EXPR ?> text1 <?else?> text2 <?end if?>
+Evaluate MCSH code EXPR, and substitute text1 or text1
+text1 and text2 may have MCHP directives
+
+<?foreach TOKEN in EXPR ?> text3 <?end?>
+<?foreach TOKEN in EXPR ?> text3 <?end foreach?>
+EXPR should evaluate to an MCSH list
+text3 may have MCHP directives and may use the variable named TOKEN
+
+<?while EXPR ?> text4 <?end?>
+<?while EXPR ?> text4 <?end while?>
+EXPR should evaluate to a bool
+text4 may have MCHP directives
+
+<?capture CMD ?> AKA <! CMD >
+Run CMD as if by the MCSH builtin !
+
+<?eval EXPR ?>
+<?=    EXPR ?>
+Inserts return value from MCSH code in EXPR
+
+<?include $FILE ?>
+<?include filename ?>
+Inserts the contents of the given file, which may be a plain filename
+or a filename store in variable FILE
+
+<?xyz text0 ?>
+ERROR: MCHP directive <?xyz...?> is not recognized.
 
 mck - AWK-like mode
 
