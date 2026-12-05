@@ -24,6 +24,7 @@
 #include "builtins.h"
 #include "mcsh-iface.h"
 #include "mcsh-sys.h"
+#include "mcsh-preprocess.h"
 
 #include "mcsh-expr-parser.h"
 
@@ -1687,7 +1688,7 @@ static void
 hp_unknown(const char** start, mcsh_status* status)
 {
   static const char* known[] =
-    { "include", NULL };
+    { NULL };
   const char* p = *start + 2;   // after "<?"
   char name[32];
   size_t n = 0;
@@ -1716,6 +1717,66 @@ hp_unknown(const char** start, mcsh_status* status)
 
 /** <?code CODE ?> and <? CODE ?>: run CODE as MCSH code and put what it
     prints in place of the tag.  Other <? tags are copied unchanged. */
+/** Process MCHP text from an included file, into the same output */
+static void
+hp_include_text(mcsh_vm* vm, buffer* line, const char* text,
+                mcsh_status* status)
+{
+  list_array nodes;
+  list_array_init(&nodes, 16);
+  const char* p = text;
+  hp_term t = hp_parse_block(&p, &nodes, status);
+  if (status->code == MCSH_OK && t != HP_EOT)
+    mcsh_raise(status, NULL, 0, "mchp.include",
+               "included file has a <?else?> or <?end?> with no <?if?>");
+  if (status->code == MCSH_OK)
+    hp_eval(vm, &nodes, line, status);
+  hp_free_nodes(&nodes);
+}
+
+/** <?include FILE ?>: the file is MCHP text, processed as the input is.
+    Its comments and line continuations are handled the same way. */
+static void
+hp_include_file(mcsh_vm* vm, buffer* line, const char* file,
+                bool process, mcsh_status* status)
+{
+  FILE* fp = fopen(file, "r");
+  if (fp == NULL)
+  {
+    mcsh_raise(status, NULL, 0, "mchp.include",
+               "cannot include '%s': %s", file, strerror(errno));
+    return;
+  }
+  char* text = slurp_fp(fp);
+  fclose(fp);
+  if (text == NULL)
+  {
+    mcsh_raise(status, NULL, 0, "mchp.include",
+               "cannot read '%s'", file);
+    return;
+  }
+  if (process)
+  {
+    mcsh_script_preprocess(text);
+    hp_include_text(vm, line, text, status);
+  }
+  else
+  {
+    // <?insert?>: the text is copied as it is
+    for (const char* c = text; *c != '\0'; c++)
+    {
+      if (*c == '\n')
+      {
+        puts(line->data);
+        buffer_reset(line);
+      }
+      else
+        buffer_catc(line, *c);
+    }
+  }
+  free(text);
+}
+
 /** A new string: prefix followed by the n bytes of text */
 static char*
 hp_text_with(const char* prefix, const char* text, size_t n)
@@ -1786,6 +1847,40 @@ hp_directive(mcsh_vm* vm, buffer* line, const char** start,
     free(code);
     if (status->code == MCSH_OK && value != NULL)
       mcsh_value_buffer(&vm->logger, value, line);
+  }
+  else if (strcmp(name, "include") == 0 || strcmp(name, "insert") == 0)
+  {
+    // <?include FILE ?> or <?include $FILE ?>: the file name, or the
+    // variable that holds it
+    const char* arg = p + strlen(name);
+    char* spec = hp_copy(arg, end - arg);
+    const char* first = spec;
+    while (*first == ' ' || *first == '\t')
+      first++;
+    size_t length = strlen(first);
+    while (length > 0 && (first[length - 1] == ' ' || first[length - 1] == '\t'))
+      length--;
+    char* file = hp_copy(first, length);
+    free(spec);
+    if (file[0] == '$')
+    {
+      char* code = hp_text_with("$ ", file, length);
+      mcsh_value* value = hp_value(vm, code, status);
+      free(code);
+      if (status->code == MCSH_OK && value != NULL)
+      {
+        buffer name_text;
+        buffer_init(&name_text, 64);
+        mcsh_value_buffer(&vm->logger, value, &name_text);
+        free(file);
+        file = hp_copy(name_text.data, strlen(name_text.data));
+        buffer_finalize(&name_text);
+      }
+    }
+    if (status->code == MCSH_OK)
+      hp_include_file(vm, line, file, strcmp(name, "include") == 0,
+                      status);
+    free(file);
   }
   else
   {

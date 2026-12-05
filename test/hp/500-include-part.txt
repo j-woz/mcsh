@@ -1,0 +1,2 @@
+part one <?eval $ 2 + 2 ?>
+<?if $ 1 == 1 ?>inside<?end?>

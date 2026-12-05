@@ -1,0 +1,3 @@
+raw <?eval $ 1 + 1 ?> and <$PWD>
+# not a comment
+last

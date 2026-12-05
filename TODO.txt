@@ -168,6 +168,13 @@ Inserts return value from MCSH code in EXPR
 <?include filename ?>
 Inserts the contents of the given file, which may be a plain filename
 or a filename store in variable FILE
+Files included this way are preprocessed and processed by MCHP
+
+<?insert $FILE ?>
+<?insert filename ?>
+Inserts the contents of the given file, which may be a plain filename
+or a filename store in variable FILE
+Files inserted this way are not preprocessed and not processed by MCHP
 
 <?xyz text0 ?>
 ERROR: MCHP directive <?xyz...?> is not recognized.
