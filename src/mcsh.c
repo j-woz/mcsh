@@ -1303,7 +1303,7 @@ static void hp_tag(mcsh_vm* vm, buffer* line, const char** start,
    branches, so nested blocks are nodes inside nodes.  Only the chosen
    branch is evaluated. ---- */
 
-typedef enum { HP_TEXT, HP_TAG, HP_IF } hp_kind;
+typedef enum { HP_TEXT, HP_TAG, HP_IF, HP_FOREACH, HP_WHILE } hp_kind;
 
 typedef struct hp_node_s hp_node;
 struct hp_node_s
@@ -1314,6 +1314,7 @@ struct hp_node_s
   size_t length;
   list_array then_nodes;   // IF only
   list_array else_nodes;   // IF only
+  char* name;              // FOREACH: the loop variable
 };
 
 // How a block of text ended: the input, or a <?else?> or <?end?> tag
@@ -1326,11 +1327,11 @@ hp_node_create(hp_kind kind, const char* start, size_t length)
   n->kind  = kind;
   n->start = start;
   n->length = length;
-  if (kind == HP_IF)
-  {
+  n->name = NULL;
+  if (kind == HP_IF || kind == HP_FOREACH || kind == HP_WHILE)
     list_array_init(&n->then_nodes, 4);
+  if (kind == HP_IF)
     list_array_init(&n->else_nodes, 4);
-  }
   return n;
 }
 
@@ -1340,11 +1341,11 @@ hp_free_nodes(list_array* nodes)
   for (size_t i = 0; i < nodes->size; i++)
   {
     hp_node* n = nodes->data[i];
-    if (n->kind == HP_IF)
-    {
+    if (n->kind == HP_IF || n->kind == HP_FOREACH || n->kind == HP_WHILE)
       hp_free_nodes(&n->then_nodes);
+    if (n->kind == HP_IF)
       hp_free_nodes(&n->else_nodes);
-    }
+    free(n->name);
     free(n);
   }
   list_array_finalize(nodes);
@@ -1445,12 +1446,60 @@ hp_parse_block(const char** pos, list_array* nodes, mcsh_status* status)
       list_array_add(nodes, n);
       continue;
     }
+    if (strcmp(name, "foreach") == 0 || strcmp(name, "while") == 0)
+    {
+      // <?foreach NAME in EXPR ?> or <?while EXPR ?>, then a body
+      bool loop_foreach = strcmp(name, "foreach") == 0;
+      const char* s = p + 2 + strlen(name);
+      char var[64] = "";
+      if (loop_foreach)
+      {
+        while (*s == ' ' || *s == '\t')
+          s++;
+        size_t k = 0;
+        while ((isalnum((unsigned char) *s) || *s == '_') &&
+               k < sizeof(var) - 1)
+          var[k++] = *s++;
+        while (*s == ' ' || *s == '\t')
+          s++;
+        if (k == 0 || strncmp(s, "in", 2) != 0 || ! isspace((unsigned char) s[2]))
+        {
+          mcsh_raise(status, NULL, 0, "mchp.foreach",
+                     "MCHP directive <?foreach ...?> must be <?foreach NAME in EXPR ?>");
+          return HP_EOT;
+        }
+        s += 2;
+      }
+      size_t length = close - 1 > s ? (size_t) (close - 1 - s) : 0;
+      hp_node* n = hp_node_create(loop_foreach ? HP_FOREACH : HP_WHILE,
+                                  s, length);
+      if (loop_foreach)
+        n->name = strdup(var);
+      list_array_add(nodes, n);
+      *pos = close + 1;
+      hp_term t = hp_parse_block(pos, &n->then_nodes, status);
+      if (status->code != MCSH_OK)
+        return HP_EOT;
+      if (t == HP_EOT)
+      {
+        mcsh_raise(status, NULL, 0, "mchp.loop",
+                   "MCHP directive <?%s ...?> has no <?end?>", name);
+        return HP_EOT;
+      }
+      if (t == HP_ELSE)
+      {
+        mcsh_raise(status, NULL, 0, "mchp.loop",
+                   "<?else?> is not allowed in <?%s ...?>", name);
+        return HP_EOT;
+      }
+      continue;
+    }
     if (strcmp(name, "else") == 0)
     {
       *pos = close + 1;
       return HP_ELSE;
     }
-    if (strcmp(name, "end") == 0)
+    if (strcmp(name, "end") == 0 || (name[0] == '\0' && p[2] == '>'))
     {
       *pos = close + 1;
       return HP_END;
@@ -1461,10 +1510,20 @@ hp_parse_block(const char** pos, list_array* nodes, mcsh_status* status)
   return HP_EOT;
 }
 
-/** Evaluate an MCSH condition from an <?if ?> tag.  Its value must be a
-    bool or an int. */
-static bool
-hp_test(mcsh_vm* vm, const char* code, bool* result, mcsh_status* status)
+/** Copy n bytes of text into a new string */
+static char*
+hp_copy(const char* text, size_t n)
+{
+  char* copy = malloc(n + 1);
+  memcpy(copy, text, n);
+  copy[n] = '\0';
+  return copy;
+}
+
+/** Evaluate MCSH code (statements, as in a <?if ?> tag) and return its
+    value, or NULL with status set on an exception. */
+static mcsh_value*
+hp_value(mcsh_vm* vm, const char* code, mcsh_status* status)
 {
   mcsh_stmts stmts;
   mcsh_stmts_init(&stmts);
@@ -1474,13 +1533,22 @@ hp_test(mcsh_vm* vm, const char* code, bool* result, mcsh_status* status)
   vm->main->instruction = 0;
   mcsh_stmts_execute(vm->main, &stmts, &value, status);
   vm->main->instruction = saved;
+  return status->code == MCSH_OK ? value : NULL;
+}
+
+/** Evaluate an MCSH condition from an <?if ?> or <?while ?> tag.  Its value
+    must be a bool or an int. */
+static bool
+hp_test(mcsh_vm* vm, const char* code, bool* result, mcsh_status* status)
+{
+  mcsh_value* value = hp_value(vm, code, status);
   if (status->code != MCSH_OK)
     return false;
   int64_t truth = 0;
   if (value == NULL || ! mcsh_value_integer(value, &truth))
   {
     mcsh_raise(status, NULL, 0, "mchp.if",
-               "<?if ...?> condition must be a bool");
+               "<?if ...?> or <?while ...?> condition must be a bool");
     return false;
   }
   *result = truth != 0;
@@ -1513,6 +1581,46 @@ hp_eval(mcsh_vm* vm, list_array* nodes, buffer* line, mcsh_status* status)
       {
         const char* t = n->start;
         hp_tag(vm, line, &t, status);
+        break;
+      }
+      case HP_FOREACH:
+      {
+        char* code = hp_copy(n->start, n->length);
+        mcsh_value* list = hp_value(vm, code, status);
+        free(code);
+        if (status->code != MCSH_OK)
+          break;
+        if (list == NULL || list->type != MCSH_VALUE_LIST)
+        {
+          mcsh_raise(status, NULL, 0, "mchp.foreach",
+                     "<?foreach ...?> needs a list");
+          break;
+        }
+        for (size_t j = 0; j < list->list->size; j++)
+        {
+          mcsh_value* item = list_array_get(list->list, j);
+          mcsh_value_grab(&vm->logger, item);
+          mcsh_set_value(vm->main, n->name, item, status);
+          if (status->code != MCSH_OK)
+            break;
+          hp_eval(vm, &n->then_nodes, line, status);
+          if (status->code != MCSH_OK)
+            break;
+        }
+        break;
+      }
+      case HP_WHILE:
+      {
+        while (status->code == MCSH_OK)
+        {
+          char* code = hp_copy(n->start, n->length);
+          bool truth = false;
+          bool ok = hp_test(vm, code, &truth, status);
+          free(code);
+          if (! ok || ! truth)
+            break;
+          hp_eval(vm, &n->then_nodes, line, status);
+        }
         break;
       }
       case HP_IF:
@@ -1555,7 +1663,13 @@ mcsh_hp(mcsh_vm* vm, const char* text, mcsh_status* status)
     buffer line;
     buffer_init(&line, 128);
     hp_eval(vm, &nodes, &line, status);
-    // Text after the last newline (or after an error) is still output
+    // An exception ends the output: its message comes last, in place of the
+    // rest of the text.  Text before it, with no final newline, is output.
+    if (status->code == MCSH_EXCEPTION)
+    {
+      buffer_cat(&line, "ERROR: ");
+      buffer_cat(&line, status->exception->text);
+    }
     if (line.length > 0)
       puts(line.data);
     buffer_finalize(&line);
@@ -1573,7 +1687,7 @@ static void
 hp_unknown(const char** start, mcsh_status* status)
 {
   static const char* known[] =
-    { "foreach", "while", "capture", "eval", "=", "include", NULL };
+    { "capture", "eval", "=", "include", NULL };
   const char* p = *start + 2;   // after "<?"
   char name[32];
   size_t n = 0;
@@ -1653,12 +1767,6 @@ hp_tag(mcsh_vm* vm, buffer* line, const char** start,
       break;
     case '?':
       hp_directive(vm, line, start, status);
-      // An uncaught exception ends the output, with its message in place
-      if (status->code == MCSH_EXCEPTION)
-      {
-        buffer_cat(line, "ERROR: ");
-        buffer_cat(line, status->exception->text);
-      }
       break;
     default:
       buffer_catc(line, '<');
@@ -1698,7 +1806,7 @@ hp_variable(mcsh_vm* vm, buffer* line, const char** start)
                       &status);
   char t[1024];
   mcsh_to_string(&vm->logger, t, 1024, result);
-  mcsh_value_free(&vm->logger, result);
+  // result belongs to the variable (or is an unowned temporary): not freed here
   buffer_cat(line, t);
 }
 

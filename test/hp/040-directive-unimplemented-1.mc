@@ -1,3 +1,3 @@
 # TEST:FAIL
-# TEST:EXPECT: ERROR: MCHP directive <?foreach...?> is not implemented yet.
-<?foreach X in Y ?>
+# TEST:EXPECT: ERROR: MCHP directive <?capture...?> is not implemented yet.
+<?capture ls ?>

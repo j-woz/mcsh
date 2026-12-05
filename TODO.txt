@@ -139,6 +139,9 @@ These run the CODE and substitute any stdout (or nothing)
 <$PWD>
 This substitutes a variable value
 
+Structured tag blocks follow.
+Each KIND may be ended with <?> or <?end?> or <?end KIND?>
+
 <?if EXPR ?> text1 <?else?> text2 <?end?>
 <?if EXPR ?> text1 <?else?> text2 <?end if?>
 Evaluate MCSH code EXPR, and substitute text1 or text1

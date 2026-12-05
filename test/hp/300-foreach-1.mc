@@ -1,8 +1,6 @@
-# TEST:SKIP: not implemented yet
-
 # TEST:EXPECT: text:a
 # TEST:EXPECT: text:b
 # TEST:EXPECT: text:c
-
-<? L = (( list )) ; + L a b c ?>
-<?foreach token $L ?> text:<$token><?>
+# <?foreach NAME in EXPR ?> ... <?end?>: EXPR is a list; NAME is set for each item
+<?foreach token in split a,b,c , ?>text:<$token>
+<?end?>
