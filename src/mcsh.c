@@ -1298,40 +1298,269 @@ mcsh_module_end()
 static void hp_tag(mcsh_vm* vm, buffer* line, const char** start,
                    mcsh_status* status);
 
+/* ---- The parse tree for MCHP text.  Parsing reads the whole input first:
+   a <?if ?> block becomes a node whose children are its then- and else-
+   branches, so nested blocks are nodes inside nodes.  Only the chosen
+   branch is evaluated. ---- */
+
+typedef enum { HP_TEXT, HP_TAG, HP_IF } hp_kind;
+
+typedef struct hp_node_s hp_node;
+struct hp_node_s
+{
+  hp_kind kind;
+  // TEXT: the text.  TAG: the tag, starting at its '<'.  IF: the condition.
+  const char* start;
+  size_t length;
+  list_array then_nodes;   // IF only
+  list_array else_nodes;   // IF only
+};
+
+// How a block of text ended: the input, or a <?else?> or <?end?> tag
+typedef enum { HP_EOT, HP_ELSE, HP_END } hp_term;
+
+static hp_node*
+hp_node_create(hp_kind kind, const char* start, size_t length)
+{
+  hp_node* n = malloc_checked(sizeof(*n));
+  n->kind  = kind;
+  n->start = start;
+  n->length = length;
+  if (kind == HP_IF)
+  {
+    list_array_init(&n->then_nodes, 4);
+    list_array_init(&n->else_nodes, 4);
+  }
+  return n;
+}
+
+static void
+hp_free_nodes(list_array* nodes)
+{
+  for (size_t i = 0; i < nodes->size; i++)
+  {
+    hp_node* n = nodes->data[i];
+    if (n->kind == HP_IF)
+    {
+      hp_free_nodes(&n->then_nodes);
+      hp_free_nodes(&n->else_nodes);
+    }
+    free(n);
+  }
+  list_array_finalize(nodes);
+}
+
+/** The '>' that closes the <? tag starting at p, or NULL */
+static const char*
+hp_tag_close(const char* p)
+{
+  const char* e = strstr(p, "?>");
+  return e == NULL ? NULL : e + 1;
+}
+
+/** The name in a <? tag: p is just after "<?" */
+static void
+hp_tag_name(const char* p, char* name, size_t size)
+{
+  size_t n = 0;
+  if (*p == '=')
+    name[n++] = *p;
+  else
+    while (isalpha((unsigned char) p[n]) && n < size - 1)
+    {
+      name[n] = p[n];
+      n++;
+    }
+  name[n] = '\0';
+}
+
+/** Parse text at *pos into nodes, up to the end of the input or a <?else?>
+    or <?end?> tag (which is consumed).  An error is raised in status. */
+static hp_term
+hp_parse_block(const char** pos, list_array* nodes, mcsh_status* status)
+{
+  while (**pos != '\0' && status->code == MCSH_OK)
+  {
+    const char* p = *pos;
+    bool tag = p[0] == '<' && (p[1] == '?' || p[1] == '$');
+    if (! tag)
+    {
+      // A run of text, up to the next possible tag
+      const char* q = p + 1;
+      while (*q != '\0' && ! (q[0] == '<' && (q[1] == '?' || q[1] == '$')))
+        q++;
+      list_array_add(nodes, hp_node_create(HP_TEXT, p, q - p));
+      *pos = q;
+      continue;
+    }
+    if (p[1] == '$')
+    {
+      // <$EXPR>: ends at the first '>'
+      const char* close = strchr(p, '>');
+      if (close == NULL)
+      {
+        list_array_add(nodes, hp_node_create(HP_TEXT, p, 1));
+        *pos = p + 1;
+        continue;
+      }
+      list_array_add(nodes, hp_node_create(HP_TAG, p, 0));
+      *pos = close + 1;
+      continue;
+    }
+    // <? ... ?>
+    const char* close = hp_tag_close(p);
+    if (close == NULL)
+    {
+      list_array_add(nodes, hp_node_create(HP_TEXT, p, 1));
+      *pos = p + 1;
+      continue;
+    }
+    char name[32];
+    hp_tag_name(p + 2, name, sizeof(name));
+    if (strcmp(name, "if") == 0)
+    {
+      hp_node* n = hp_node_create(HP_IF, p + 4, (close - 1) - (p + 4));
+      *pos = close + 1;
+      hp_term t = hp_parse_block(pos, &n->then_nodes, status);
+      if (status->code != MCSH_OK)
+        return HP_EOT;
+      if (t == HP_EOT)
+      {
+        mcsh_raise(status, NULL, 0, "mchp.if",
+                   "MCHP directive <?if ...?> has no <?end?>");
+        return HP_EOT;
+      }
+      if (t == HP_ELSE)
+      {
+        t = hp_parse_block(pos, &n->else_nodes, status);
+        if (status->code != MCSH_OK)
+          return HP_EOT;
+        if (t != HP_END)
+        {
+          mcsh_raise(status, NULL, 0, "mchp.if",
+                     "MCHP directive <?else?> has no <?end?>");
+          return HP_EOT;
+        }
+      }
+      list_array_add(nodes, n);
+      continue;
+    }
+    if (strcmp(name, "else") == 0)
+    {
+      *pos = close + 1;
+      return HP_ELSE;
+    }
+    if (strcmp(name, "end") == 0)
+    {
+      *pos = close + 1;
+      return HP_END;
+    }
+    list_array_add(nodes, hp_node_create(HP_TAG, p, 0));
+    *pos = close + 1;
+  }
+  return HP_EOT;
+}
+
+/** Evaluate an MCSH condition from an <?if ?> tag.  Its value must be a
+    bool or an int. */
+static bool
+hp_test(mcsh_vm* vm, const char* code, bool* result, mcsh_status* status)
+{
+  mcsh_stmts stmts;
+  mcsh_stmts_init(&stmts);
+  mcsh_source_parse("(mchp)", (char*) code, vm->main, &stmts);
+  mcsh_value* value = NULL;
+  int saved = vm->main->instruction;
+  vm->main->instruction = 0;
+  mcsh_stmts_execute(vm->main, &stmts, &value, status);
+  vm->main->instruction = saved;
+  if (status->code != MCSH_OK)
+    return false;
+  int64_t truth = 0;
+  if (value == NULL || ! mcsh_value_integer(value, &truth))
+  {
+    mcsh_raise(status, NULL, 0, "mchp.if",
+               "<?if ...?> condition must be a bool");
+    return false;
+  }
+  *result = truth != 0;
+  return true;
+}
+
+/** Output the nodes, evaluating tags and the chosen branch of each if.
+    Stops at the first exception. */
+static void
+hp_eval(mcsh_vm* vm, list_array* nodes, buffer* line, mcsh_status* status)
+{
+  for (size_t i = 0; i < nodes->size && status->code == MCSH_OK; i++)
+  {
+    hp_node* n = nodes->data[i];
+    switch (n->kind)
+    {
+      case HP_TEXT:
+        for (size_t j = 0; j < n->length; j++)
+        {
+          if (n->start[j] == '\n')
+          {
+            puts(line->data);
+            buffer_reset(line);
+          }
+          else
+            buffer_catc(line, n->start[j]);
+        }
+        break;
+      case HP_TAG:
+      {
+        const char* t = n->start;
+        hp_tag(vm, line, &t, status);
+        break;
+      }
+      case HP_IF:
+      {
+        char* code = malloc(n->length + 1);
+        memcpy(code, n->start, n->length);
+        code[n->length] = '\0';
+        bool truth = false;
+        bool ok = hp_test(vm, code, &truth, status);
+        free(code);
+        if (ok)
+          hp_eval(vm, truth ? &n->then_nodes : &n->else_nodes,
+                  line, status);
+        break;
+      }
+    }
+  }
+}
+
+/** Process MCHP text: parse all of it, then output it.  Nothing is output
+    if the text does not parse. */
 void
 mcsh_hp(mcsh_vm* vm, const char* text, mcsh_status* status)
 {
   status->code = MCSH_OK;
-  buffer line;
-  buffer_init(&line, 128);
+  list_array nodes;
+  list_array_init(&nodes, 16);
   const char* p = text;
-  bool done = false;
-  while (!done)
+  hp_term t = hp_parse_block(&p, &nodes, status);
+  if (status->code == MCSH_OK && t == HP_ELSE)
+    mcsh_raise(status, NULL, 0, "mchp.if",
+               "MCHP directive <?else?> has no <?if ...?>");
+  if (status->code == MCSH_OK && t == HP_END)
+    mcsh_raise(status, NULL, 0, "mchp.if",
+               "MCHP directive <?end?> has no <?if ...?>");
+  if (status->code != MCSH_OK)
+    printf("ERROR: %s\n", status->exception->text);
+  else
   {
-    switch (*p)
-    {
-      case '\n':
-        puts(line.data);
-        buffer_reset(&line);
-        break;
-      case '\0':
-        done = true;
-        break;
-      case '<':
-        hp_tag(vm, &line, &p, status);
-        // An exception or exit stops the output here
-        if (status->code != MCSH_OK)
-          done = true;
-        break;
-      default:
-        buffer_catc(&line, *p);
-        break;
-    }
-    p++;
+    buffer line;
+    buffer_init(&line, 128);
+    hp_eval(vm, &nodes, &line, status);
+    // Text after the last newline (or after an error) is still output
+    if (line.length > 0)
+      puts(line.data);
+    buffer_finalize(&line);
   }
-  // Text after the last newline (or after an error) is still output
-  if (line.length > 0)
-    puts(line.data);
+  hp_free_nodes(&nodes);
 }
 
 static void hp_variable(mcsh_vm* vm, buffer* line,
@@ -1344,8 +1573,7 @@ static void
 hp_unknown(const char** start, mcsh_status* status)
 {
   static const char* known[] =
-    { "if", "else", "end", "foreach", "while", "capture", "eval", "=",
-      "include", NULL };
+    { "foreach", "while", "capture", "eval", "=", "include", NULL };
   const char* p = *start + 2;   // after "<?"
   char name[32];
   size_t n = 0;
