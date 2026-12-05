@@ -1071,11 +1071,21 @@ $ mcsh fib.mc 5
 `mchp` (MCSH HP, "hypertext processor") copies text from standard input to
 standard output, and evaluates the tags in it.  It reads the whole input,
 then writes it line by line, so the output has the same layout as the
-input, apart from the tags:
+input, apart from the recognized MCHP tags.
+
+`mchp` runs with an internal MCSH VM, so you can import and reuse MCSH code modules.  It can also do very simple substitutions, such as pasting in environment variables, handling conditions, including from other files, etc.  It is intended as an alternative to M4 or PHP.
+
+=== Usage
+
+This usage is good for filtering a file with MCHP tags to a plain text file.
 
 ----
-$ mchp < page.txt
+$ mchp < page.txt.hp > page.txt
 ----
+
+=== Substitution tags
+
+==== Variable substitution
 
 A tag `<$EXPR>` is replaced by the value of `EXPR`, evaluated as an MCSH
 value.  Here `$PWD` is the current directory, and the rest of the line is
@@ -1087,8 +1097,35 @@ hello
 bye
 ----
 
-Any other `<` is copied as it is.  Only the `<$EXPR>` tag is implemented
-so far.
+==== MCSH code output
+
+A tag `<?code CODE ?>`, or `<? CODE ?>` as a shorthand, runs `CODE` as MCSH
+code and is replaced by whatever the code prints.  The code runs in a
+subshell, as with `$(( ... ))`: an `exit` in it ends only that subshell, not
+`mchp`.  Other `<` are copied as they are.
+
+----
+Total: <?code print 3 ?> items
+----
+
+==== Errors
+
+A tag that is not recognised is an error, as is one of the directives
+below that is not implemented yet.  An error is written in place of the tag,
+output stops there, and `mchp` exits with status 1.  Text before the error
+is still output:
+
+----
+<?xyz text ?>
+ERROR: MCHP directive <?xyz...?> is not recognized.
+----
+
+The same happens if the code in a tag raises an exception, such as an unknown
+command.  The directives `if`, `else`, `end`, `foreach`, `while`, `capture`,
+`eval`, `=` and `include` are reserved; using one before it is implemented is
+an error.
+
+==== Comments
 
 Comments are removed before the text is copied, in the same way as MCSH
 scripts: a `#` at the start of a word starts a comment that runs to the end

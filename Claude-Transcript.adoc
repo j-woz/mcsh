@@ -685,3 +685,34 @@ Open items:
   unchanged.
 * test/hp/200-if-1.mc is not yet passing and was not changed.
 * Earlier slip: a scratch file was written under /tmp (since removed).
+
+== 2026-12-04 18:53:08
+
+=== MCHP: code tags, errors, exit, tests, README
+
+* Code tags: `<?code CODE ?>` and `<? CODE ?>` run CODE in a subshell and
+  insert its stdout.  The code is parsed into statements and run with
+  mcsh_subcmd_capture; the output is not wrapped in $(( )).
+* Subshell status: the child reports how it ended (ok, exit N, or
+  exception TEXT) over a second pipe, then calls _exit.  An exception
+  propagates to the parent.  An exit only ends the subshell, as in bash;
+  mchp keeps going.  mcsh_subcmd_capture takes an optional exit_code
+  pointer, which mchp does not use.
+* Errors: an unknown directive raises "is not recognized"; a reserved
+  directive that is not implemented raises "is not implemented yet".
+  hp_tag writes ERROR: TEXT in place of the tag, mcsh_hp stops, and mchp
+  exits 1.  Text before the error is still output.
+* Functions: hp_tag (the '<' dispatcher), hp_directive (<? tags),
+  hp_unknown (unknown and reserved names), mcsh_hp takes a status.
+* Output: mcsh_hp prints any text left without a final newline.
+* Debug output removed: the MCSH HP, read ok and pp: prints in mcsh-hp.c;
+  the subcmd_capture, parent and parent-read prints in mcsh-sys.c.
+* Statement check: a statement stops on an exception from a substitution.
+* CI: the run "Initial work on <?code?>" failed on macOS (-Werror, unused
+  variable total in mcsh-sys.c).  Fixed in "Fix unused variable", which
+  passed.
+* Tests in test/hp: 010-env, 020-code-1, 030-directive-error-1,
+  040-directive-unimplemented-1, 050-code-exception-1, 051-code-exit-1.
+  All pass with test-hp.zsh.  200-if-1 is not passing and was not changed.
+* README: the MCHP section covers code tags, subshell semantics, errors
+  and exit status, and the test/hp runner.
