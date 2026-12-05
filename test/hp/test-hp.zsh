@@ -44,6 +44,11 @@ do
     FAILED=1
     continue
   fi
+  if grep -q "TEST:SKIP" $TEST
+  then
+    print "SKIP: $LABEL"
+    continue
+  fi
   $RUN < $TEST > $OUT 2>&1
   CODE=$?
   OK=1

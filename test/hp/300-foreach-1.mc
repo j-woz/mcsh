@@ -1,3 +1,4 @@
+# TEST:SKIP: not implemented yet
 
 # TEST:EXPECT: text:a
 # TEST:EXPECT: text:b

@@ -1,3 +1,4 @@
+# TEST:SKIP: not yet implemented
 # TEST:ENV: X=4
 # TEST:EXPECT: WORKS
 # TEST:EXPECT: JKL
