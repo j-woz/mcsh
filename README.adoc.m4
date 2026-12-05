@@ -1121,9 +1121,7 @@ ERROR: MCHP directive <?xyz...?> is not recognized.
 ----
 
 The same happens if the code in a tag raises an exception, such as an unknown
-command.  The directives `if`, `else`, `end`, `foreach`, `while`, `capture`,
-`eval`, `=` and `include` are reserved; using one before it is implemented is
-an error.
+command, or a block is not closed.
 
 ==== Comments
 
@@ -1131,6 +1129,64 @@ Comments are removed before the text is copied, in the same way as MCSH
 scripts: a `#` at the start of a word starts a comment that runs to the end
 of the line, `/* ... */` is a block comment, and `//` runs to the end of the
 line.  The lines are kept, but their comment text is blank.
+
+=== Conditionals and loops
+
+`<?if EXPR ?> TEXT1 <?else?> TEXT2 <?end?>` outputs TEXT1 if `EXPR` is true,
+and TEXT2 otherwise.  `EXPR` is MCSH code, written as a statement, and must
+give a bool or an int.  The `<?else?>` part is optional.
+
+----
+<?if $ $X == 4 ?>X is four<?else?>X is not four<?end?>
+----
+
+`<?foreach NAME in EXPR ?> BODY <?end?>` outputs BODY once for each item of
+the list `EXPR`, with `NAME` set to the item.  `<?while EXPR ?> BODY <?end?>`
+outputs BODY while `EXPR` is true.  The body can contain any MCHP tags,
+including other blocks.
+
+----
+<?foreach token in split a,b,c , ?>text:<$token>
+<?end?>
+----
+
+A block may be closed with `<?end?>`, with `<?end KIND?>` (for example
+`<?end if?>` or `<?end foreach?>`), or with `<?>`.  A `<?else?>` may only
+appear inside an `<?if ?>`.  A block that is not closed is an error, reported
+when the input is read, before any output is written.
+
+=== Capturing and evaluating
+
+`<! CMD >` and `<?capture CMD ?>` run `CMD` as the `!` builtin would, and are
+replaced by what the program prints.
+
+`<?eval EXPR ?>` and `<?= EXPR ?>` are replaced by the value of the MCSH
+expression `EXPR`:
+
+----
+Today: <?= $ 6 + 7 ?>
+----
+
+=== Including files
+
+`<?include FILE ?>` inserts the contents of `FILE` and processes it as MCHP
+text, so it can contain tags.  `<?include $FILE ?>` takes the file name from
+the variable `FILE`.
+
+`<?insert FILE ?>` (or `<?insert $FILE ?>`) inserts the contents of the file
+exactly as they are: its tags and comments are not processed.
+
+A file that cannot be read is an error.
+
+=== Line continuation
+
+Input is preprocessed in the same way as an MCSH script, so a backslash at the
+end of a line joins that line to the next one, and the newline is not output:
+
+----
+<?if $ 1 == 1 ?>yes<?end?>\
+and this is on the same line
+----
 
 == Installation
 
