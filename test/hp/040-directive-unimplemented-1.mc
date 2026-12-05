@@ -1,3 +1,3 @@
 # TEST:FAIL
-# TEST:EXPECT: ERROR: MCHP directive <?capture...?> is not implemented yet.
-<?capture ls ?>
+# TEST:EXPECT: ERROR: MCHP directive <?include...?> is not implemented yet.
+<?include somefile ?>

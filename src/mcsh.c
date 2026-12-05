@@ -1383,20 +1383,20 @@ hp_parse_block(const char** pos, list_array* nodes, mcsh_status* status)
   while (**pos != '\0' && status->code == MCSH_OK)
   {
     const char* p = *pos;
-    bool tag = p[0] == '<' && (p[1] == '?' || p[1] == '$');
+    bool tag = p[0] == '<' && (p[1] == '?' || p[1] == '$' || p[1] == '!');
     if (! tag)
     {
       // A run of text, up to the next possible tag
       const char* q = p + 1;
-      while (*q != '\0' && ! (q[0] == '<' && (q[1] == '?' || q[1] == '$')))
+      while (*q != '\0' && ! (q[0] == '<' && (q[1] == '?' || q[1] == '$' || q[1] == '!')))
         q++;
       list_array_add(nodes, hp_node_create(HP_TEXT, p, q - p));
       *pos = q;
       continue;
     }
-    if (p[1] == '$')
+    if (p[1] == '$' || p[1] == '!')
     {
-      // <$EXPR>: ends at the first '>'
+      // <$EXPR> and <! CMD >: end at the first '>'
       const char* close = strchr(p, '>');
       if (close == NULL)
       {
@@ -1687,7 +1687,7 @@ static void
 hp_unknown(const char** start, mcsh_status* status)
 {
   static const char* known[] =
-    { "capture", "eval", "=", "include", NULL };
+    { "include", NULL };
   const char* p = *start + 2;   // after "<?"
   char name[32];
   size_t n = 0;
@@ -1716,32 +1716,26 @@ hp_unknown(const char** start, mcsh_status* status)
 
 /** <?code CODE ?> and <? CODE ?>: run CODE as MCSH code and put what it
     prints in place of the tag.  Other <? tags are copied unchanged. */
-static void
-hp_directive(mcsh_vm* vm, buffer* line, const char** start,
-             mcsh_status* status)
+/** A new string: prefix followed by the n bytes of text */
+static char*
+hp_text_with(const char* prefix, const char* text, size_t n)
 {
-  const char* p = *start + 2;   // after "<?"
-  if (strncmp(p, "code", 4) == 0 && (p[4] == ' ' || p[4] == '\t'))
-    p += 4;
-  else if (*p != ' ' && *p != '\t')
-  {
-    hp_unknown(start, status);
-    return;
-  }
-  const char* end = strstr(p, "?>");
-  if (end == NULL)
-  {
-    buffer_catc(line, '<');
-    return;
-  }
-  size_t n = end - p;
-  char* code = malloc(n + 1);
-  memcpy(code, p, n);
-  code[n] = '\0';
+  size_t m = strlen(prefix);
+  char* result = malloc(m + n + 1);
+  memcpy(result, prefix, m);
+  memcpy(result + m, text, n);
+  result[m + n] = '\0';
+  return result;
+}
+
+/** Run MCSH code (statements) in a subshell and append what it prints */
+static void
+hp_run_code(mcsh_vm* vm, buffer* line, const char* code,
+            mcsh_status* status)
+{
   mcsh_stmts stmts;
   mcsh_stmts_init(&stmts);
-  mcsh_source_parse("(mchp)", code, vm->main, &stmts);
-
+  mcsh_source_parse("(mchp)", (char*) code, vm->main, &stmts);
   mcsh_value* result = NULL;
   // Run from the first statement; restore the module's resume point
   int saved = vm->main->instruction;
@@ -1750,9 +1744,72 @@ hp_directive(mcsh_vm* vm, buffer* line, const char** start,
   vm->main->instruction = saved;
   if (result != NULL)
     mcsh_value_buffer(&vm->logger, result, line);
+}
 
-  free(code);
+static void
+hp_directive(mcsh_vm* vm, buffer* line, const char** start,
+             mcsh_status* status)
+{
+  const char* p = *start + 2;   // after "<?"
+  char name[32];
+  hp_tag_name(p, name, sizeof(name));
+  bool code_tag = strncmp(p, "code", 4) == 0 && (p[4] == ' ' || p[4] == '\t');
+  const char* end = strstr(p, "?>");
+  if (end == NULL)
+  {
+    buffer_catc(line, '<');
+    return;
+  }
+  if (code_tag || *p == ' ' || *p == '\t')
+  {
+    // <?code CODE ?> and <? CODE ?>
+    if (code_tag)
+      p += 4;
+    char* code = hp_copy(p, end - p);
+    hp_run_code(vm, line, code, status);
+    free(code);
+  }
+  else if (strcmp(name, "capture") == 0)
+  {
+    // <?capture CMD ?> is the same as <! CMD >
+    const char* cmd = p + strlen(name);
+    char* code = hp_text_with("! ", cmd, end - cmd);
+    hp_run_code(vm, line, code, status);
+    free(code);
+  }
+  else if (strcmp(name, "eval") == 0 || strcmp(name, "=") == 0)
+  {
+    // <?eval EXPR ?> and <?= EXPR ?>: insert the value of EXPR
+    const char* expr = p + strlen(name);
+    char* code = hp_copy(expr, end - expr);
+    mcsh_value* value = hp_value(vm, code, status);
+    free(code);
+    if (status->code == MCSH_OK && value != NULL)
+      mcsh_value_buffer(&vm->logger, value, line);
+  }
+  else
+  {
+    hp_unknown(start, status);
+    return;
+  }
   *start = end + 1;   // at the closing '>', which mcsh_hp steps past
+}
+
+
+/** <! CMD >: run CMD as the ! builtin does, and insert what it prints */
+static void
+hp_bang(mcsh_vm* vm, buffer* line, const char** start, mcsh_status* status)
+{
+  const char* close = strchr(*start, '>');
+  if (close == NULL)
+  {
+    buffer_catc(line, '<');
+    return;
+  }
+  char* code = hp_text_with("! ", *start + 2, close - (*start + 2));
+  hp_run_code(vm, line, code, status);
+  free(code);
+  *start = close;   // at the closing '>', which mcsh_hp steps past
 }
 
 static void
@@ -1767,6 +1824,9 @@ hp_tag(mcsh_vm* vm, buffer* line, const char** start,
       break;
     case '?':
       hp_directive(vm, line, start, status);
+      break;
+    case '!':
+      hp_bang(vm, line, start, status);
       break;
     default:
       buffer_catc(line, '<');
