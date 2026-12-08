@@ -953,6 +953,7 @@ mcsh_thing_free(mcsh_thing* thing)
     case MCSH_THING_TOKEN:
     {
       free(thing->data.token->text);
+      free(thing->data.token->doc);
       free(thing->data.token);
       break;
     }
@@ -1098,6 +1099,7 @@ mcsh_thing_token_new_string(mcsh_module* module, const char* token)
   thing->data.token = malloc_checked(sizeof(mcsh_token));
   thing->data.token->text = strdup(token);
   thing->data.token->quoted = false;
+  thing->data.token->doc = NULL;
   thing->module = module;
   return thing;
 }
@@ -2292,6 +2294,7 @@ mcsh_function_new(mcsh_module* module,
   mcsh_function* result = malloc_checked(sizeof(*result));
   result->type = type;
   result->name = strdup(name);
+  result->doc  = NULL;
 
   mcsh_signature_parse_block(module, &result->signature, sgtokens,
                              status);
@@ -2334,6 +2337,7 @@ slot_init(mcsh_slot* slot,
   slot->dflt  = dflt;
   slot->type  = type;
   slot->flag  = flag;
+  slot->doc   = NULL;
   if (slot->dflt != NULL)
     mcsh_value_grab(NULL, slot->dflt);
 }
@@ -2430,6 +2434,15 @@ sg_check_rest_duplicate(mcsh_signature* sg, mcsh_status* status)
     }
 }
 
+/** The documentation of a signature word, or NULL */
+static inline char*
+sg_thing_doc(mcsh_thing* thing)
+{
+  if (thing->type != MCSH_THING_TOKEN)
+    return NULL;
+  return thing->data.token->doc;
+}
+
 bool
 mcsh_signature_parse_block(mcsh_module* module,
                            mcsh_signature* signature,
@@ -2447,8 +2460,17 @@ mcsh_signature_parse_block(mcsh_module* module,
     signature->slots = NULL;
     return true;
   }
-  mcsh_stmt* stmt0 = sgtokens->stmts.stmts.data[0];
-  list_array* T = &stmt0->things;
+  // A signature may span lines: each line is a statement, so gather the
+  // words of all of them in order.
+  list_array flat;
+  list_array_init(&flat, 16);
+  for (size_t s = 0; s < sgtokens->stmts.stmts.size; s++)
+  {
+    mcsh_stmt* stmt = sgtokens->stmts.stmts.data[s];
+    for (size_t i = 0; i < list_array_size(&stmt->things); i++)
+      list_array_add(&flat, stmt->things.data[i]);
+  }
+  list_array* T = &flat;
   size_t N = list_array_size(T);
 
   // A default written as 'name:type=value' reaches us (via pair_to_stmt)
@@ -2493,6 +2515,11 @@ mcsh_signature_parse_block(mcsh_module* module,
                                 name_text, dflt_text, status);
       CHECK0(rc);
       PROPAGATE(status);
+      char* doc = sg_thing_doc(T->data[i+2]);
+      if (doc == NULL)
+        doc = sg_thing_doc(T->data[i+1]);
+      if (doc != NULL)
+        signature->slots[slot].doc = strdup_checked(doc);
       i += 3;
       slot++;
     }
@@ -2510,6 +2537,9 @@ mcsh_signature_parse_block(mcsh_module* module,
                                 text, NULL, status);
       CHECK0(rc);
       PROPAGATE(status);
+      char* doc = sg_thing_doc(T->data[i]);
+      if (doc != NULL)
+        signature->slots[slot].doc = strdup_checked(doc);
       i += 1;
       slot++;
     }
@@ -2518,6 +2548,7 @@ mcsh_signature_parse_block(mcsh_module* module,
   sg_check_rest_duplicate(signature, status);
   PROPAGATE(status);
 
+  list_array_finalize(&flat);
   LOG(MCSH_LOG_PARSE, MCSH_DEBUG, "signature_parse: %zu", count);
   return true;
 }
@@ -2672,6 +2703,11 @@ sg_parse_string(mcsh_module* module,
     *c1 = '\0';
   }
 
+  // -h is reserved: signature prints the help screen when it is given
+  RAISE_IF(flag && strcmp(t, "h") == 0, status, NULL, 0,
+           "mcsh.syntax_error",
+           "-h is reserved for help: '%s'", text);
+
   // Equals-form default: name=value or name:type=value.  This arrives as
   // a separate token and overrides any colon-form default above.
   if (dflt_text != NULL)
@@ -2724,6 +2760,7 @@ mcsh_signature_finalize(mcsh_signature* sg)
   for (uint16_t i = 0; i < sg->count; i++)
   {
     free(sg->slots[i].name);
+    free(sg->slots[i].doc);
     if (sg->slots[i].dflt != NULL)
       mcsh_value_drop(NULL, sg->slots[i].dflt);
   }
@@ -2858,6 +2895,8 @@ mcsh_stmts_execute(mcsh_module* module, mcsh_stmts* stmts,
 
 static bool add_word_split(list_array* args, mcsh_value* value);
 
+static char** token_docs(mcsh_stmt* stmt, size_t nvalues);
+
 static bool do_token(mcsh_logger* logger, mcsh_module* module,
                      mcsh_thing* token, bool glob, list_array* values,
                      mcsh_status* status);
@@ -2940,7 +2979,10 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
     do_keyword(logger, module, command, &values, output, status);
   }
   else if (mcsh_stack_search(logger, module->vm->stack.current,
-                             command, &f))
+                             command, &f) &&
+           // A builtin such as ? wins over a variable of the same name
+           // that is not a function (e.g. the activation ?)
+           (f->type == MCSH_VALUE_FUNCTION || !mcsh_builtins_has(command)))
     // table_search(&module->vm->globals, command, (void*) &f)
   {
     char t[64];
@@ -2952,7 +2994,9 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
   else if (mcsh_builtins_has(command))
   {
     LOG(MCSH_LOG_CONTROL, MCSH_INFO,  "builtin execute: %s", command);
-    mcsh_builtins_execute(module, &values, output, status);
+    char** docs = token_docs(stmt, values.size);
+    mcsh_builtins_execute(module, &values, docs, output, status);
+    free(docs);
     LOG(MCSH_LOG_CONTROL, MCSH_INFO,  "builtin done: %s", command);
     LOG(MCSH_LOG_CONTROL, MCSH_DEBUG, "builtin code: %i", status->code);
   }
@@ -2977,7 +3021,7 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
     list_array_add(&A, bang);
     for (size_t i = 0; i < values.size; i++)
       list_array_add(&A, values.data[i]);
-    mcsh_builtins_execute(module, &A, output, status);
+    mcsh_builtins_execute(module, &A, NULL, output, status);
     list_array_finalize(&A);
   }
 
@@ -4647,6 +4691,34 @@ node_to_thing(mcsh_module* module, mcsh_thing* parent,
   return thing;
 }
 
+/** The documentation of each word of a statement, indexed like the
+    values of the statement.  Returns NULL when the words and values do
+    not line up one to one (e.g. after word splitting), or when no word
+    has documentation.  The caller frees the array (not its strings). */
+static char**
+token_docs(mcsh_stmt* stmt, size_t nvalues)
+{
+  size_t n = list_array_size(&stmt->things);
+  if (n != nvalues)
+    return NULL;
+  bool any = false;
+  for (size_t i = 0; i < n; i++)
+  {
+    mcsh_thing* thing = stmt->things.data[i];
+    if (thing->type == MCSH_THING_TOKEN && thing->data.token->doc != NULL)
+      any = true;
+  }
+  if (!any)
+    return NULL;
+  char** docs = malloc_checked(n * sizeof(char*));
+  for (size_t i = 0; i < n; i++)
+  {
+    mcsh_thing* thing = stmt->things.data[i];
+    docs[i] = thing->type == MCSH_THING_TOKEN ? thing->data.token->doc : NULL;
+  }
+  return docs;
+}
+
 static mcsh_thing*
 node_to_thing_token(mcsh_module* module, mcsh_node* node)
 {
@@ -4654,6 +4726,28 @@ node_to_thing_token(mcsh_module* module, mcsh_node* node)
   // printf("node_to_thing_token: '%s'\n", token);
   mcsh_thing* thing = mcsh_thing_token_new_string(module, token);
   thing->data.token->quoted = node->quoted;
+  // An unquoted x@{doc} keeps x as the text and doc as the documentation
+  if (! node->quoted)
+  {
+    const char* at = strstr(token, "@{");
+    size_t n = strlen(token);
+    if (at != NULL && n >= at - token + 3 && token[n - 1] == '}')
+    {
+      size_t text_len = at - token;
+      size_t doc_len  = n - text_len - 3;
+      char* text = malloc_checked(text_len + 1);
+      memcpy(text, token, text_len);
+      text[text_len] = '\0';
+      free(thing->data.token->text);
+      thing->data.token->text = text;
+      // Leading and trailing white space around the doc is not part of it
+      const char* d = at + 2;
+      const char* end = d + doc_len;
+      while (d < end && isspace((unsigned char) *d)) d++;
+      while (end > d && isspace((unsigned char) end[-1])) end--;
+      thing->data.token->doc = strndup(d, end - d);
+    }
+  }
   return thing;
 }
 

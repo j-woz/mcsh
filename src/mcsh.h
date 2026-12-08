@@ -146,6 +146,8 @@ typedef struct
   char*           name;
   mcsh_value*     dflt;
   mcsh_value_type type;
+  /// Documentation written name@{doc} in the source, or NULL
+  char*           doc;
   /// True for a flag slot (declared with a leading '-', e.g. -v or
   /// -o=out): set by the token "-name" rather than positionally.  A flag
   /// of type bool is presence-only (the token sets it true, no value
@@ -172,6 +174,8 @@ struct mcsh_function_s
 {
   mcsh_fn_type   type;
   char*          name;
+  /// Documentation written name@{doc}, or NULL
+  char*          doc;
   mcsh_signature signature;
   mcsh_block*    block;
 };
@@ -272,6 +276,9 @@ typedef struct
   /** True if this token came from a quoted string literal in source.
       Suppresses integer/float coercion in to_value. */
   bool quoted;
+  /// Documentation written text@{doc} in the source, or NULL.
+  /// The text field holds only the part before @{.
+  char* doc;
 } mcsh_token;
 
 typedef struct

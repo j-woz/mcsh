@@ -18,6 +18,7 @@ bool mcsh_job_word(mcsh_vm* vm, const char* text, int64_t* pid);
 bool mcsh_find_program(const char* name);
 
 bool mcsh_builtins_execute(mcsh_module* module, list_array* args,
+                           char** docs,
                            mcsh_value** value,  mcsh_status* status);
 
 void mcsh_builtins_finalize(void);

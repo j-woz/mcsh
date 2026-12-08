@@ -31,6 +31,9 @@ typedef struct
   mcsh_module* module;
   // List of mcsh_value* .  Index 0 is the called builtin name.
   list_array* args;
+  /// Documentation for each entry of args (NULL entries have none), or
+  /// NULL if the call has no token documentation
+  char** docs;
   mcsh_value** output;
   mcsh_status* status;
 } mcsh_bb;
@@ -60,6 +63,7 @@ bb_init(mcsh_bb* bb, mcsh_module* module, list_array* args,
 
 bool
 mcsh_builtins_execute(mcsh_module* module, list_array* args,
+                      char** docs,
                       mcsh_value** output, mcsh_status* status)
 {
   mcsh_logger* logger = &module->vm->logger;
@@ -77,6 +81,7 @@ mcsh_builtins_execute(mcsh_module* module, list_array* args,
   bool (*builtin)(mcsh_bb*) = p;
   mcsh_bb bb;
   bb_init(&bb, module, args, output, status);
+  bb.docs = docs;
 
   bool rc = builtin(&bb);
 
@@ -972,6 +977,140 @@ link_to_public(mcsh_module* module,
 
 void mcsh_strings_to_args(mcsh_vm* vm, char** A, list_array* L);
 
+/** Give each signature slot the documentation of its word, if any.
+    docs is indexed like bb->args, where index 0 is "signature". */
+static void
+sg_assign_docs(mcsh_bb* bb, mcsh_signature* sg)
+{
+  if (bb->docs == NULL)
+    return;
+  mcsh_logger* logger = &bb->module->vm->logger;
+  size_t n = list_array_size(bb->args);
+  size_t slot = 0;
+  for (size_t i = 1; i < n && slot < sg->count; )
+  {
+    char b[1024];
+    mcsh_to_string(logger, b, 1024, bb->args->data[i]);
+    // A default "name=value" is three words: "=", name, value
+    char* doc;
+    if (strcmp(b, "=") == 0 && i + 2 < n)
+    {
+      doc = bb->docs[i+2] != NULL ? bb->docs[i+2] : bb->docs[i+1];
+      i += 3;
+    }
+    else
+    {
+      doc = bb->docs[i];
+      i += 1;
+    }
+    if (doc != NULL)
+      sg->slots[slot].doc = strdup_checked(doc);
+    slot++;
+  }
+}
+
+/** The label shown in the help for a slot: NAME, -NAME or -NAME VALUE */
+static void
+sg_label(mcsh_slot* slot, char* out, size_t size)
+{
+  if (!slot->flag)
+    snprintf(out, size, "%s", slot->name);
+  else if (slot->type == MCSH_VALUE_BOOL)
+    snprintf(out, size, "-%s", slot->name);
+  else
+    snprintf(out, size, "-%s VALUE", slot->name);
+}
+
+/** One help line: the label, then its description.  A description
+    may span lines; the continuation lines line up under it.  A line
+    with no description has no trailing spaces. */
+static void
+sg_row(size_t width, const char* label, const char* doc)
+{
+  if (doc == NULL || doc[0] == '\0')
+  {
+    printf("  %s\n", label);
+    return;
+  }
+  printf("  %-*s  ", (int) width, label);
+  for (const char* p = doc; *p != '\0'; p++)
+  {
+    if (*p == '\n')
+      printf("\n%*s", (int) width + 4, "");
+    else
+      putchar(*p);
+  }
+  printf("\n");
+}
+
+/** Print the python-style help screen for a script's signature */
+static void
+sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
+{
+  const char* script = vm->argv[0];
+  const char* base = strrchr(script, '/');
+  base = base != NULL ? base + 1 : script;
+
+  // The usage line
+  printf("usage: %s [-h]", base);
+  for (uint16_t i = 0; i < sg->count; i++)
+  {
+    mcsh_slot* slot = &sg->slots[i];
+    char label[256];
+    sg_label(slot, label, sizeof(label));
+    if (slot->flag)
+      printf(" [%s]", label);
+    else if (slot->dflt != NULL)
+      printf(" [%s]", label);
+    else
+      printf(" %s", label);
+  }
+  if (sg->rest != NULL)
+    printf(" [%s ...]", sg->rest);
+  else if (sg->extras)
+    printf(" [...]");
+  printf("\n");
+
+  // Column for the descriptions: wide enough for every label, and
+  // at least as wide as "-h"
+  size_t width = 2;
+  for (uint16_t i = 0; i < sg->count; i++)
+  {
+    char label[256];
+    sg_label(&sg->slots[i], label, sizeof(label));
+    if (strlen(label) > width)
+      width = strlen(label);
+  }
+
+  bool any_positional = false;
+  for (uint16_t i = 0; i < sg->count; i++)
+    if (!sg->slots[i].flag)
+      any_positional = true;
+  if (any_positional)
+  {
+    printf("\npositional arguments:\n");
+    for (uint16_t i = 0; i < sg->count; i++)
+    {
+      mcsh_slot* slot = &sg->slots[i];
+      if (slot->flag)
+        continue;
+      sg_row(width, slot->name, slot->doc);
+    }
+  }
+
+  printf("\noptions:\n");
+  sg_row(width, "-h", "show this help message and exit");
+  for (uint16_t i = 0; i < sg->count; i++)
+  {
+    mcsh_slot* slot = &sg->slots[i];
+    if (!slot->flag)
+      continue;
+    char label[256];
+    sg_label(slot, label, sizeof(label));
+    sg_row(width, label, slot->doc);
+  }
+}
+
 static bool
 builtin_signature(mcsh_bb* bb)
 {
@@ -991,6 +1130,21 @@ builtin_signature(mcsh_bb* bb)
 
   mcsh_signature sg;
   mcsh_signature_parse_values(module, &sg, &args, bb->status);
+  PROPAGATE(bb->status);
+  sg_assign_docs(bb, &sg);
+
+  // -h prints the help for this script and exits
+  for (unsigned int i = 1; i < vm->argc; i++)
+  {
+    if (strcmp(vm->argv[i], "-h") == 0)
+    {
+      sg_print_help(vm, &sg);
+      *bb->output = &mcsh_null;
+      bb->status->code  = MCSH_EXIT;
+      bb->status->value = mcsh_value_new_int(EXIT_SUCCESS);
+      return true;
+    }
+  }
 
   /** List of mcsh_arg*.  vm->argv[0] is the script name; the script
       args that feed the signature start at vm->argv[1]. */
@@ -1092,6 +1246,28 @@ static inline mcsh_fn_type fn_string2type(mcsh_logger* logger,
                                           const char* name);
 
 static bool
+builtin_doc(mcsh_bb* bb)
+{
+  mcsh_logger* logger = &bb->module->vm->logger;
+  mcsh_value* name = bb->args->data[1];
+  mcsh_resolve(name);
+  RAISE_IF(name->type != MCSH_VALUE_STRING, bb->status, NULL, 0,
+           "mcsh.invalid_arguments", "?: name must be a string");
+  mcsh_value* f = NULL;
+  RAISE_IF(!mcsh_stack_search(logger, bb->module->vm->stack.current,
+                              name->string, &f),
+           bb->status, NULL, 0, "mcsh.invalid_arguments",
+           "?: no such function: '%s'", name->string);
+  RAISE_IF(f->type != MCSH_VALUE_FUNCTION, bb->status, NULL, 0,
+           "mcsh.invalid_arguments",
+           "?: not a function: '%s'", name->string);
+  if (f->function->doc != NULL)
+    printf("%s\n", f->function->doc);
+  *bb->output = &mcsh_null;
+  return true;
+}
+
+static bool
 builtin_function(mcsh_bb* bb)
 {
   mcsh_value* v0 = bb->args->data[0];
@@ -1122,6 +1298,9 @@ builtin_function(mcsh_bb* bb)
                                           sgtokens->block,
                                           body->block,
                                           bb->status);
+  // The name's documentation, name@{doc}, is the function's doc
+  if (bb->docs != NULL && bb->docs[1] != NULL)
+    f->function->doc = strdup_checked(bb->docs[1]);
   LOG(MCSH_LOG_BUILTIN, MCSH_INFO, "CONSTRUCTED %s: %p %p %i",
       this, f, f->function, f->function->type);
   if (mcsh_log_check(logger, MCSH_LOG_BUILTIN, MCSH_INFO))
@@ -2409,6 +2588,7 @@ builtins_add()
   table_add(mcsh.builtins, "signature", builtin_signature);
   table_add(mcsh.builtins, "shift",     builtin_shift);
   table_add(mcsh.builtins, "function",  builtin_function);
+  table_add(mcsh.builtins, "?",         builtin_doc);
   table_add(mcsh.builtins, "inplace",   builtin_function);
   table_add(mcsh.builtins, "macro",     builtin_function);
   table_add(mcsh.builtins, "open",      builtin_open);
