@@ -55,7 +55,10 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
 "?" { return QM; }
 ":" { return COLON; }
 
-[\-_$#@a-zA-Z0-9.]+ {
+  /* A word may begin with '-' only if a letter follows it: -2 is the
+     unary minus applied to 2, so -2 ** 2 is -(2 ** 2). */
+\-[_$#@a-zA-Z.][\-_$#@a-zA-Z0-9.]* |
+[_$#@a-zA-Z0-9.]+ {
   // printf("flex TOKEN: %s\n", mcsh_expr_text);
   mcsh_expr_token_quoted = false;
   mcsh_expr_lval.sval = strdup(mcsh_expr_text);
