@@ -1956,7 +1956,7 @@ hp_variable(mcsh_vm* vm, buffer* line, const char** start)
   mcsh_token_to_value(&vm->logger,
                       vm->stack.current,
                       code.data,
-                      false,
+                      false, true,
                       (void*) &result,
                       &status);
   char t[1024];
@@ -2678,7 +2678,7 @@ sg_parse_string(mcsh_module* module,
   {
     bool rc = mcsh_token_to_value(&module->vm->logger,
                                   module->vm->stack.current, dflt_text,
-                                  false,
+                                  false, true,
                                   &dflt, status);
     CHECK0(rc);
   }
@@ -2859,7 +2859,7 @@ mcsh_stmts_execute(mcsh_module* module, mcsh_stmts* stmts,
 static bool add_word_split(list_array* args, mcsh_value* value);
 
 static bool do_token(mcsh_logger* logger, mcsh_module* module,
-                     mcsh_thing* token, list_array* values,
+                     mcsh_thing* token, bool glob, list_array* values,
                      mcsh_status* status);
 
 static inline bool is_keyword(const char* t);
@@ -2896,11 +2896,21 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
   // Array of mcsh_value*
   list_array values;
   list_array_init(&values, stmt->things.size);
+  // A statement whose first word is an unquoted $ (calc mode) is not
+  // glob expanded, so that operators such as * are passed through.
+  bool glob = true;
+  {
+    mcsh_thing* first = stmt->things.data[0];
+    if (first->type == MCSH_THING_TOKEN &&
+        ! first->data.token->quoted &&
+        strcmp(first->data.token->text, "$") == 0)
+      glob = false;
+  }
   for (size_t i = 0; i < stmt->things.size; i++)
   {
     mcsh_thing* token = stmt->things.data[i];
     // printf("token type: %i\n", token->type);
-    do_token(logger, module, token, &values, status);
+    do_token(logger, module, token, glob, &values, status);
     if (status->code == MCSH_EXCEPTION)
       return true;
   }
@@ -3097,7 +3107,7 @@ static void bad_token(mcsh_logger* logger, mcsh_thing* token);
 
 static bool
 do_token(mcsh_logger* logger, mcsh_module* module,
-         mcsh_thing* token, list_array* values,
+         mcsh_thing* token, bool glob, list_array* values,
          mcsh_status* status)
 {
   // Only the TOKEN case sets rc; the others report through status.
@@ -3122,7 +3132,7 @@ do_token(mcsh_logger* logger, mcsh_module* module,
       rc = mcsh_token_to_value(logger,
                                module->vm->stack.current,
                                token->data.token->text,
-                               token->data.token->quoted,
+                               token->data.token->quoted, glob,
                                (void*) &value,
                                status);
       CHECK(rc, "could not convert token to string: '%s'",

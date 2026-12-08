@@ -38,6 +38,7 @@ typedef struct
   /** True if the source token was a quoted string literal.
       When true, suppresses integer/float coercion of the bare text. */
   bool quoted;
+  bool glob;
 } context;
 
 bool
@@ -353,7 +354,7 @@ static bool to_value(context* ctx, const char* token,
 bool
 mcsh_token_to_value(mcsh_logger* logger,
                     mcsh_entry* entry, const char* token,
-                    bool quoted,
+                    bool quoted, bool glob,
                     mcsh_value** output, mcsh_status* status)
 {
   context ctx;
@@ -361,6 +362,7 @@ mcsh_token_to_value(mcsh_logger* logger,
   ctx.entry = entry;
   ctx.status = status;
   ctx.quoted = quoted;
+  ctx.glob = glob;
   LOG(MCSH_LOG_DATA, MCSH_DEBUG, "token_to_value: '%s'", token);
   return to_value(&ctx, token, output);
 }
@@ -469,7 +471,7 @@ to_value(context* ctx, const char* token, mcsh_value** output)
     if (v.expander.type != EXPANDER_NONE)
       value = expand(ctx->entry->stack->vm, &v, value);
   }
-  else if (is_glob(token))
+  else if (ctx->glob && is_glob(token))
   {
     rc = do_glob(ctx, token, &value);
     valgrind_assert(rc);
