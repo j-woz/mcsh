@@ -1496,6 +1496,19 @@ builtin_sh(mcsh_bb* bb)
   // Replace arg 0:
   bb->args->data[0] =
     mcsh_value_new_string("sh -c '");
+  // Arguments such as 3 are numbers: use their text
+  for (size_t i = 1; i < bb->args->size; i++)
+  {
+    mcsh_value* v = bb->args->data[i];
+    if (v->type != MCSH_VALUE_STRING)
+    {
+      buffer B;
+      buffer_init(&B, 32);
+      mcsh_value_buffer(NULL, v, &B);
+      bb->args->data[i] = mcsh_value_new_string(B.data);
+      buffer_finalize(&B);
+    }
+  }
   // Append end quote to args...
   mcsh_value end_quote;
   mcsh_value_init_string(&end_quote, "'");
@@ -1503,10 +1516,9 @@ builtin_sh(mcsh_bb* bb)
   char* cmd = list_array_join_values(bb->args, " ");
   printf("sh: %s\n", cmd);
   int rc = system(cmd);
-  char exitcode[8];
-  sprintf(exitcode, "%i", rc);
+  // The program's exit code (not the raw wait status)
   mcsh_value* result =
-    mcsh_value_new_string(exitcode);
+    mcsh_value_new_int(WIFEXITED(rc) ? WEXITSTATUS(rc) : 128 + WTERMSIG(rc));
   free(cmd);
   maybe_assign(bb->output, result);
   return true;
@@ -2021,7 +2033,6 @@ builtin_continue(mcsh_bb* bb)
 static bool
 builtin_sleep(mcsh_bb* bb)
 {
-  printf("c: '%s'\n", (char*) bb->args->data[0]);
   EXCEPTION_ARGC_EQ(1);
   mcsh_value* value = bb->args->data[1];
   mcsh_resolve(value);
@@ -2090,6 +2101,70 @@ builtin_bang(mcsh_bb* bb)
   return true;
 }
 
+/** The job slot (1..MCSH_JOBS_MAX) that has pid, or 0 */
+static int
+job_slot_for_pid(mcsh_vm* vm, pid_t pid)
+{
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+    if (vm->jobs[i].pid == pid)
+      return i;
+  return 0;
+}
+
+/** Record whether background jobs have finished (without waiting) */
+static void
+jobs_reap(mcsh_vm* vm)
+{
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+  {
+    mcsh_job* job = &vm->jobs[i];
+    if (job->pid == 0 || job->done)
+      continue;
+    int wstatus;
+    if (waitpid(job->pid, &wstatus, WNOHANG) == job->pid)
+    {
+      job->done = true;
+      job->exit_code = WIFSIGNALED(wstatus) ? 128 + WTERMSIG(wstatus)
+                                            : WEXITSTATUS(wstatus);
+    }
+  }
+}
+
+/** Add a new job, in the lowest free slot.  False if there is none. */
+static bool
+job_add(mcsh_vm* vm, pid_t pid)
+{
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+    if (vm->jobs[i].pid == 0)
+    {
+      vm->jobs[i].pid = pid;
+      vm->jobs[i].done = false;
+      vm->jobs[i].exit_code = 0;
+      return true;
+    }
+  return false;
+}
+
+bool
+mcsh_job_word(mcsh_vm* vm, const char* text, int64_t* pid)
+{
+  if (text[0] != '%' || text[1] == '\0')
+    return false;
+  int64_t n = 0;
+  for (const char* p = text + 1; *p != '\0'; p++)
+  {
+    if (*p < '0' || *p > '9')
+      return false;
+    n = n * 10 + (*p - '0');
+    if (n > MCSH_JOBS_MAX)
+      return false;
+  }
+  if (n == 0 || vm->jobs[n].pid == 0)
+    return false;
+  *pid = vm->jobs[n].pid;
+  return true;
+}
+
 static bool
 builtin_bg(mcsh_bb* bb)
 {
@@ -2120,7 +2195,9 @@ builtin_bg(mcsh_bb* bb)
   mcsh_value* pidv = *bb->output;
   pid_t pid = pidv->integer;
 
-  list_i_add(&bb->module->vm->jobs, pid);
+  if (! job_add(bb->module->vm, pid))
+    RAISE(bb->status, NULL, 0, "mcsh.jobs",
+          "too many background jobs (limit %i)", MCSH_JOBS_MAX);
 
   LOG(MCSH_LOG_BUILTIN, MCSH_WARN, "mcsh_bg: done.");
 
@@ -2129,33 +2206,132 @@ builtin_bg(mcsh_bb* bb)
   return true;
 }
 
-static bool
-builtin_wait(mcsh_bb* bb)
+/** Exit code of a job from its wait status: a job killed by a signal gives
+    128 + the signal, as in zsh */
+static int
+job_exit_code(int wstatus)
 {
-  EXCEPTION_ARGC_EQ(1)
-  mcsh_value* value = bb->args->data[1];
-  mcsh_resolve(value);
-  pid_t pid;
-  bool rc = mcsh_value_integer(value, (int64_t*) &pid);
-  CHECK(rc, "not an integer");
-  int wstatus;
-  waitpid(pid, &wstatus, 0);
+  return WIFSIGNALED(wstatus) ? 128 + WTERMSIG(wstatus)
+                              : WEXITSTATUS(wstatus);
+}
 
-  mcsh_value* result = mcsh_value_new_int(wstatus);
-  maybe_assign(bb->output, result);
+/** Finish a job that has finished: its exit code is the result, and the
+    job is removed from the table */
+static bool
+job_finish(mcsh_bb* bb, int slot)
+{
+  mcsh_job* job = &bb->module->vm->jobs[slot];
+  int exit_code = job->exit_code;
+  job->pid = 0;
+  job->done = false;
+  maybe_assign(bb->output, mcsh_value_new_int(exit_code));
   bb->status->code = MCSH_OK;
   return true;
 }
 
+/** wait with no arguments: wait for all running jobs.  Returns as soon as
+    a job returns non-zero (its exit code, which is also removed; the other
+    jobs keep running), or 0 once all have returned zero. */
+static bool
+builtin_wait_all(mcsh_bb* bb)
+{
+  mcsh_vm* vm = bb->module->vm;
+  // A job that finished earlier and failed is reported first
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+    if (vm->jobs[i].pid != 0 && vm->jobs[i].done && vm->jobs[i].exit_code != 0)
+      return job_finish(bb, i);
+  while (true)
+  {
+    int running = 0;
+    for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+      if (vm->jobs[i].pid != 0 && ! vm->jobs[i].done)
+        running++;
+    if (running == 0)
+      break;
+    int wstatus;
+    pid_t pid = waitpid(-1, &wstatus, 0);
+    if (pid < 0)
+      break;
+    int slot = job_slot_for_pid(vm, pid);
+    if (slot == 0)
+      continue;
+    vm->jobs[slot].done = true;
+    vm->jobs[slot].exit_code = job_exit_code(wstatus);
+    if (vm->jobs[slot].exit_code != 0)
+      return job_finish(bb, slot);
+  }
+  // All jobs returned zero: remove them
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+    if (vm->jobs[i].pid != 0)
+    {
+      vm->jobs[i].pid = 0;
+      vm->jobs[i].done = false;
+    }
+  maybe_assign(bb->output, mcsh_value_new_int(0));
+  bb->status->code = MCSH_OK;
+  return true;
+}
+
+/** wait PID or wait %N: wait for the job, return its exit code, and remove
+    it.  A job killed by a signal gives 128 + the signal, as in zsh.
+    With no argument, wait for all jobs (see builtin_wait_all). */
+static bool
+builtin_wait(mcsh_bb* bb)
+{
+  if (bb->args->size == 1)
+    return builtin_wait_all(bb);
+  if (bb->args->size != 2)
+    RAISE(bb->status, NULL, 0, "mcsh.jobs",
+          "wait takes one job or pid, or none");
+  mcsh_vm* vm = bb->module->vm;
+  mcsh_value* value = bb->args->data[1];
+  mcsh_resolve(value);
+  int64_t pid = 0;
+  if (value->type == MCSH_VALUE_STRING)
+  {
+    if (! mcsh_job_word(vm, value->string, &pid))
+      RAISE(bb->status, NULL, 0, "mcsh.jobs",
+            "wait: no such job: %s", value->string);
+  }
+  else if (! mcsh_value_integer(value, &pid))
+    RAISE(bb->status, NULL, 0, "mcsh.jobs", "wait: not a job or pid");
+  int slot = job_slot_for_pid(vm, (pid_t) pid);
+  if (slot == 0)
+    RAISE(bb->status, NULL, 0, "mcsh.jobs",
+          "wait: no such job: %" PRId64, pid);
+  mcsh_job* job = &vm->jobs[slot];
+  if (! job->done)
+  {
+    int wstatus;
+    waitpid(job->pid, &wstatus, 0);
+    job->exit_code = job_exit_code(wstatus);
+  }
+  return job_finish(bb, slot);
+}
+
+/** jobs: report finished jobs (and remove them), then list the running ones
+    as [N] pid */
 static bool
 builtin_jobs(mcsh_bb* bb)
 {
   EXCEPTION_ARGC_EQ(0);
-  int i = 0;
-  for (struct list_i_item* item = bb->module->vm->jobs.head;
-       item != NULL; item = item->next)
-    printf("[%i] %6i\n", i++, item->data);
-
+  mcsh_vm* vm = bb->module->vm;
+  jobs_reap(vm);
+  for (int i = 1; i <= MCSH_JOBS_MAX; i++)
+  {
+    mcsh_job* job = &vm->jobs[i];
+    if (job->pid == 0)
+      continue;
+    if (job->done)
+    {
+      printf("[%i]  done %i  %i\n", i, job->exit_code, job->pid);
+      job->pid = 0;
+      job->done = false;
+    }
+    else
+      printf("[%i]  running  %i\n", i, job->pid);
+  }
+  bb->status->code = MCSH_OK;
   return true;
 }
 

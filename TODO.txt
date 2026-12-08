@@ -83,8 +83,6 @@ fast string appends
 CLAUDE OPUS: Ability to run shell command in math environment (use functions?) NEW: 2023-12-05
 String interpolation: x=3 ; (( % "x=${x}" )) NEW 2024-04-21
 Properly combine variable evaluation and expansion $+A[2] NEW 2024-04-21
-Expand %j to pid for job j NEW 2024-04-21
-Wait for all jobs NEW 2024-04-21
 Job list as actual list NEW 2024-04-21
 Extension functions
 MCHP <?if expr ?>
@@ -294,3 +292,5 @@ bake   $R { y1.out y2.out } from { x1.in x2.in x3.in }
 2026-11-29 Implement $mcsh.version NEW 2023-12-18
 2026-11-29 Delete from list, dict NEW 2024-04-21
 2026-11-29 Auto-run shell commands like Tcl NEW 2024-04-21
+2026-12-07 Expand %j to pid for job j NEW 2024-04-21
+2026-12-07 Wait for all jobs NEW 2024-04-21

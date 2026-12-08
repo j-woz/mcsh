@@ -336,7 +336,7 @@ mcsh_vm_init(mcsh_vm* vm)
   mcsh_stack_init(&vm->stack, vm);
   vm->stack.current = entry;
   mcsh_data_init(vm);
-  list_i_init(&vm->jobs);
+  memset(vm->jobs, 0, sizeof(vm->jobs));
   vm->exit_code_last = 0;
   vm->execute = true;
 }
@@ -2906,6 +2906,10 @@ mcsh_stmt_execute(mcsh_module* module, mcsh_stmt* stmt,
   }
 
   mcsh_value* command_value = values.data[0];
+  // A bool command name, as in "true", is used as its text
+  if (command_value->type == MCSH_VALUE_BOOL)
+    command_value = mcsh_value_new_string(
+      command_value->integer ? "true" : "false");
   if (command_value->type != MCSH_VALUE_STRING)
   {
     char t[1024];
@@ -3104,6 +3108,17 @@ do_token(mcsh_logger* logger, mcsh_module* module,
   {
     case MCSH_THING_TOKEN:
       // printf("convert: '%s'\n", token->data.token->text);
+      {
+        // %N is the pid of background job N, if there is such a job
+        int64_t pid;
+        if (! token->data.token->quoted &&
+            mcsh_job_word(module->vm, token->data.token->text, &pid))
+        {
+          value = mcsh_value_new_int(pid);
+          list_array_add(values, value);
+          break;
+        }
+      }
       rc = mcsh_token_to_value(logger,
                                module->vm->stack.current,
                                token->data.token->text,
@@ -4572,7 +4587,15 @@ mcsh_thing_token_new_value(mcsh_module* module, mcsh_value* value)
       result = mcsh_thing_token_new_int(module, value->integer);
       break;
     default:
-      valgrind_fail_msg("mcsh_thing_from_value: bad value");
+    {
+      // Other values (bool, float) are passed as their text, e.g. bg true
+      buffer B;
+      buffer_init(&B, 32);
+      mcsh_value_buffer(NULL, value, &B);
+      result = mcsh_thing_token_new_string(module, B.data);
+      buffer_finalize(&B);
+      break;
+    }
   }
   return result;
 }

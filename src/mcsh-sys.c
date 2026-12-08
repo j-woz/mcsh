@@ -238,9 +238,20 @@ bg_child(mcsh_module* module, mcsh_stmts* stmts,
   module->vm->logger.show_pid = true;
   mcsh_log(&module->vm->logger, MCSH_LOG_EVAL, MCSH_INFO,
            "bg_child: pid: %i", pid);
-  bool rc = mcsh_stmts_execute(module, stmts, NULL, status);
+  mcsh_value* result = NULL;
+  bool rc = mcsh_stmts_execute(module, stmts, &result, status);
   valgrind_assert_msg(rc, "bg child error!");
   mcsh_log(&module->vm->logger, MCSH_LOG_EVAL, MCSH_INFO,
            "bg_child: exit.");
-  exit(EXIT_SUCCESS);
+  // The job's exit code, as wait reports it: exit N gives N, an exception
+  // gives 1, and otherwise the value of the last command (a program's exit
+  // status, from the ! builtin)
+  int64_t code = 0;
+  if (status->code == MCSH_EXIT && status->value != NULL)
+    mcsh_value_integer(status->value, &code);
+  else if (status->code == MCSH_EXCEPTION)
+    code = 1;
+  else if (result != NULL)
+    mcsh_value_integer(result, &code);
+  exit((int) code);
 }

@@ -509,6 +509,16 @@ struct mcsh_stack_s
   mcsh_entry* current;
 };
 
+/** Background jobs, numbered from 1 as in zsh.  A slot is in use when its
+    pid is not 0.  A finished job keeps its exit code until it is removed. */
+#define MCSH_JOBS_MAX 64
+typedef struct
+{
+  pid_t pid;
+  bool done;
+  int exit_code;
+} mcsh_job;
+
 struct mcsh_vm_s
 {
   int id;
@@ -524,7 +534,7 @@ struct mcsh_vm_s
   mcsh_data* data;
   mcsh_stack stack;
   mcsh_entry* entry_main;
-  struct list_i jobs;
+  mcsh_job jobs[MCSH_JOBS_MAX + 1];   // slot 0 is not used
   mcsh_logger logger;
   int exit_code_last;
 
