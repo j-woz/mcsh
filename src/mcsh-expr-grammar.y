@@ -78,16 +78,21 @@
 %token <sval> COLON
 %token <sval> AND
 %token <sval> OR
+%token <sval> BANG
+%token <sval> BXOR
+%token <sval> POW
 
 %type <node> program lines nonempty_line expr expr_seq assign arglist arg_items ;
 
 %right ASSIGN
 %left OR
 %left AND
+%left BXOR
 %left EQ NE LT GT LE GE
 %left PLUS MINUS
 %left MULT DIV IDIV MOD
-%right UMINUS
+%right UMINUS BANG
+%right POW
 
 %start program
 
@@ -233,6 +238,12 @@ expr:
                                     mcsh_expr_line);
                 }
         |
+                BANG expr
+                {
+                  $$ = mcsh_node_op(MCSH_OP_NOT, $2, NULL,
+                                    mcsh_expr_line);
+                }
+        |
                 MINUS expr %prec UMINUS
                 {
                   $$ = mcsh_node_op(MCSH_OP_NEG, $2, NULL,
@@ -257,6 +268,16 @@ expr:
                 {
                   // printf("found: mult: %s\n", $2);
                   $$ = mcsh_node_op(MCSH_OP_MULT, $1, $3,
+                                    mcsh_expr_line);
+                }
+        |       expr POW expr
+                {
+                  $$ = mcsh_node_op(MCSH_OP_POW, $1, $3,
+                                    mcsh_expr_line);
+                }
+        |       expr BXOR expr
+                {
+                  $$ = mcsh_node_op(MCSH_OP_BXOR, $1, $3,
                                     mcsh_expr_line);
                 }
         |       expr DIV expr

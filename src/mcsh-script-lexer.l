@@ -77,7 +77,7 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
 
 "=" { return EQ; }
 
-[\[\]_:.,$#@!?+\-~*/%<>&|a-zA-Z0-9()]*"@{"[^}]*"}"  {
+[\[\]_:.,$#@!?+\-~*/%<>&|^a-zA-Z0-9()]*"@{"[^}]*"}"  {
   // A doc string may span lines: keep the line count right
   for (const char* p = mcsh_script_text; *p != '\0'; p++)
     if (*p == '\n')
@@ -88,7 +88,7 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
   return STRING;
 }
 
-[\[\]_:.,$#@!?+\-~*/%<>&|a-zA-Z0-9()]+      {
+[\[\]_:.,$#@!?+\-~*/%<>&|^a-zA-Z0-9()]+      {
   mcsh_log(mcsh.parse_state.logger, MCSH_LOG_PARSE, MCSH_INFO,
            "lexer: STRING: '%s'", mcsh_script_text);
   mcsh_script_lval.sval = strdup(mcsh_script_text);

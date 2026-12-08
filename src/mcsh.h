@@ -193,6 +193,9 @@ typedef enum
   MCSH_OP_IDIV     = 7,
   MCSH_OP_MOD      = 8,
   MCSH_OP_NEG      = 9,
+  MCSH_OP_NOT      = 10,
+  MCSH_OP_BXOR     = 11,
+  MCSH_OP_POW      = 12,
   MCSH_OP_EQ       = 100,
   MCSH_OP_NE       = 101,
   MCSH_OP_LT       = 102,
@@ -235,6 +238,12 @@ op_to_string(char* s, mcsh_operator op)
     case MCSH_OP_MOD:
       strcpy(s, "%");
       break;
+    case MCSH_OP_BXOR:
+      strcpy(s, "^");
+      break;
+    case MCSH_OP_POW:
+      strcpy(s, "**");
+      break;
     case MCSH_OP_EQ:
       strcpy(s, "==");
       break;
@@ -261,6 +270,9 @@ op_to_string(char* s, mcsh_operator op)
       break;
     case MCSH_OP_NEG:
       strcpy(s, "-");
+      break;
+    case MCSH_OP_NOT:
+      strcpy(s, "!");
       break;
     case MCSH_OP_TERN:
       strcpy(s, "?:");

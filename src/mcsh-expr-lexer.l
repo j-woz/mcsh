@@ -30,6 +30,8 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
 "+" { /* printf("flex: PLUS\n");  */ return PLUS;  }
 "-" { /* printf("flex: MINUS\n"); */ return MINUS; }
 "*" { /* printf("flex: MULT\n");  */ return MULT;  }
+"**" { return POW; }
+"^" { return BXOR; }
 "/" { /* printf("flex: DIV\n");   */ return DIV;   }
 "%/" { /* printf("flex: IDIV\n");   */ return IDIV;   }
 "%" { /* printf("flex: MOD\n");   */ return MOD;   }
@@ -44,6 +46,8 @@ STRINGLITERAL ["](([\\]["])|([^"]))*["]
 ">"  { return GT; }
 "<=" { return LE; }
 ">=" { return GE; }
+
+"!" { return BANG; }
 
 "&&" { return AND; }
 "||" { return OR; }

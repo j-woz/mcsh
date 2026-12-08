@@ -5006,6 +5006,9 @@ is_math_op(mcsh_operator op)
     op == MCSH_OP_OR    ||
     op == MCSH_OP_TERN  ||
     op == MCSH_OP_NEG   ||
+    op == MCSH_OP_NOT   ||
+    op == MCSH_OP_BXOR  ||
+    op == MCSH_OP_POW   ||
     op == MCSH_OP_COMMA ||
     op == MCSH_OP_ASSIGN;
 }
@@ -5032,6 +5035,27 @@ mcsh_expr_eval_op(mcsh_vm* vm, mcsh_expr* expr, mcsh_value** output,
   {
     eval_ternary(vm, op, &expr->children, &result, status);
     PROPAGATE(status);
+  }
+  else if (op == MCSH_OP_NOT)
+  {
+    mcsh_expr* operand = expr->children.data[0];
+    mcsh_value* value;
+    mcsh_expr_eval(vm, operand, &value, status);
+    PROPAGATE(status);
+    RAISE_IF(operand->quoted, status, NULL, mcsh_expr_line,
+             "mcsh.calc.type_error",
+             "invalid operand for !: quoted string literal");
+    // ! of zero is 1; ! of anything else is 0
+    bool zero;
+    if (value->type == MCSH_VALUE_FLOAT)
+      zero = value->number == 0.0;
+    else
+    {
+      int64_t i;
+      mcsh_value_integer(value, &i);
+      zero = i == 0;
+    }
+    result = mcsh_value_new_int(zero ? 1 : 0);
   }
   else if (op == MCSH_OP_NEG)
   {
@@ -5286,12 +5310,22 @@ eval_binary(mcsh_vm* vm, mcsh_operator op, list_array* operands,
            "mcsh.calc.type_error",
            "invalid operand for arithmetic: quoted string literal");
 
-  // %/ and % have no float definition: always truncate to int for them,
+  // %/, % and ^ have no float definition: always truncate to int for them,
   // even if an operand is float.
   bool use_float =
-    op != MCSH_OP_IDIV && op != MCSH_OP_MOD &&
+    op != MCSH_OP_IDIV && op != MCSH_OP_MOD && op != MCSH_OP_BXOR &&
     (value_left->type  == MCSH_VALUE_FLOAT ||
      value_right->type == MCSH_VALUE_FLOAT);
+
+  // An integer power with a negative exponent is not an integer
+  if (op == MCSH_OP_POW && !use_float)
+  {
+    int64_t e;
+    mcsh_value_integer(value_right, &e);
+    RAISE_IF(e < 0, status, NULL, mcsh_expr_line,
+             "mcsh.calc.type_error",
+             "integer ** needs a non-negative exponent");
+  }
 
   if (use_float)
   {
@@ -5367,6 +5401,14 @@ eval_binary_raw(mcsh_operator op,
     case MCSH_OP_OR:
       result = int_left || int_right;
       break;
+    case MCSH_OP_BXOR:
+      result = int_left ^ int_right;
+      break;
+    case MCSH_OP_POW:
+      result = 1;
+      for (int64_t k = 0; k < int_right; k++)
+        result *= int_left;
+      break;
     default:
       valgrind_fail_msg("bad op: %i\n", op);
   }
@@ -5393,6 +5435,9 @@ eval_binary_raw_float(mcsh_operator op,
     case MCSH_OP_DIV:
       valgrind_assert_msg(float_right != 0, "mcc: ZERO DIVIDE (/)");
       *output = mcsh_value_new_float(float_left / float_right);
+      break;
+    case MCSH_OP_POW:
+      *output = mcsh_value_new_float(pow(float_left, float_right));
       break;
     case MCSH_OP_EQ:
       *output = mcsh_value_new_int(float_left == float_right);
