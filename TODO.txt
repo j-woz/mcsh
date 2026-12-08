@@ -88,10 +88,8 @@ Extension functions
 Classes NEW: 2024-12-06: Postponed 2024-04-21
 IPC for forked shells like Python's multiprocessing.Queue
 switch statement NEW 2024-05-07
-Support flags in signature for pwgen NEW 2024-08-06
 Start on dev guide NEW 2024-05-16
 List initialization = L (( list a b c )) NEW 2024-06-06
-Make > an alias for print and < an alias for read NEW 2024-09-14
 Add feature to output last result value from program execution (mechanism is implemented) NEW 2024-09-14
 Support negation, unary operators + - ! NEW 2024-09-20
 See TODO in mcsh_value_init() NEW 2024-09-21
@@ -293,3 +291,6 @@ bake   $R { y1.out y2.out } from { x1.in x2.in x3.in }
 2026-12-07 Expand %j to pid for job j NEW 2024-04-21
 2026-12-07 Wait for all jobs NEW 2024-04-21
 2026-12-07 Set environment variables via 'export' NEW 2024-05-09
+2026-12-08 Auto-help on signatures
+2026-12-08 ABOVE Support flags in signature for pwgen NEW 2024-08-06
+2026-12-08 Make > an alias for print and < an alias for read NEW 2024-09-14

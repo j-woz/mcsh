@@ -344,6 +344,20 @@ builtin_read(mcsh_bb* bb)
   return true;
 }
 
+/** < : read a line from standard input.  Takes no handle; use << for a
+    file. */
+static bool
+builtin_read_stdin(mcsh_bb* bb)
+{
+  if (bb->args->size > 1)
+  {
+    RAISE(bb->status, NULL, 0, "mcsh.args",
+          "< reads standard input and takes no handle; use <<");
+    return true;
+  }
+  return builtin_read(bb);
+}
+
 static mcsh_value*
 read_rl(mcsh_bb* bb)
 {
@@ -2594,7 +2608,9 @@ builtins_add()
   table_add(mcsh.builtins, "open",      builtin_open);
   table_add(mcsh.builtins, "close",     builtin_close);
   table_add(mcsh.builtins, "print",     builtin_print);
+  table_add(mcsh.builtins, ">",         builtin_print);  // alias for print
   table_add(mcsh.builtins, "<<",        builtin_read);
+  table_add(mcsh.builtins, "<",         builtin_read_stdin);
   table_add(mcsh.builtins, ">>",        builtin_write);
   table_add(mcsh.builtins, "flush",     builtin_flush);
   table_add(mcsh.builtins, "type",      builtin_type);
