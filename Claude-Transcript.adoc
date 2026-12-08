@@ -760,3 +760,106 @@ Open items:
 * README: the MCHP section covers conditionals and loops, capture and
   eval, include and insert, line continuation, and the closing forms.
   Developer test notes are kept out of the README.
+
+== 2026-12-07 20:52:46
+
+* Calc glob: a statement whose first word is an unquoted `$` is not glob
+  expanded (mcsh_stmt_execute passes a glob flag through do_token and
+  mcsh_token_to_value).  `$ 3 * 4` now yields 12.  Test 080-calc-glob-1.
+* Token docs: `x@{doc}` is one token.  The lexer reads the whole token,
+  including a doc that spans lines; node_to_thing_token keeps `x` as the
+  text and the doc in mcsh_token.doc.  Docs are stored in the parse tree.
+* Signature docs: the `signature` builtin gets the docs of its words
+  (token_docs, passed to mcsh_builtins_execute) and stores them in each
+  mcsh_slot.doc.  Function signatures do not get docs yet.
+* Help: `-h` on a script with a `signature` prints a python-style help
+  screen and exits 0.  `-h` is reserved: a parameter named h is an error.
+  Help rows are printed without trailing spaces; doc line breaks are
+  indented under the description.
+* pwgen.mc: `-s` and `-n` (insist on a SPECIAL or NUMBER character), a
+  count of characters, letters without I, O, l, o, and max_loops=100 so a
+  count that can never succeed exits 1 instead of looping.
+* Known limits: `signature` docs are read only from top-level scripts.  The
+  debug output (`found NULL`, `sh:`, `call()`, `show:`) is still present.
+  A doc that contains `}` cannot be written.
+* Tests: the script suite (test/script/test-all.zsh, VALGRIND=0) passed
+  221 of 221.  The mchp suite (test/hp/test-hp.zsh, VALGRIND=0) passed.
+
+== 2026-12-08 10:48:07
+
+* Multi-line signatures: a signature block is one statement per line, and
+  mcsh_signature_parse_block read only the first.  It now gathers the words
+  of all lines.  This was why f.mc failed with "too many arguments".
+* Function docs: name@{doc} on a function sets mcsh_function.doc (from the
+  builtin's token docs).  Parameter docs in a function signature are read
+  from the parse tree tokens into mcsh_slot.doc.
+* `?` builtin: `? NAME` prints the doc of function NAME.  The builtin wins
+  over a non-function variable of the same name (the `?` activation), so the
+  dispatch in mcsh_stmt_execute checks for a builtin first in that case.
+* Docs have leading and trailing white space removed.
+* Tests: script suite 221 of 221 OK, mchp suite OK (200-if-1 is skipped), both
+  with VALGRIND=0.
+* Known limits: `-h` for f.mc (a script whose entry point is a function, with
+  no top-level signature) is not implemented; a `$?` statement at the start of
+  a line still raises "command not a string".
+
+== 2026-12-08 13:25:25
+
+* `>` is an alias for `print`, and `<` is an alias for `<<` (read).  Both
+  are registered in the builtin table with the same handler.
+
+== 2026-12-08 13:28:19
+
+* `<` now reads one line from standard input only; with a handle it raises
+  an error and points to `<<`.  README updated.
+
+== 2026-12-08 13:30:30
+
+* README Files section documents >>, <<, <, > and their behavior at end of
+  file (null value).
+
+== 2026-12-08 13:37:12
+
+* Added the unary ! operator (MCSH_OP_NOT): BANG token in the expression lexer,
+  %right BANG with UMINUS, grammar rule BANG expr.  ! of zero is 1, else 0.
+  The grammar reports 34 shift/reduce conflicts (was 33).
+* Checked && and ||: they work as binary operators yielding 1/0.
+* Test: test/script/0412-not-1.  Script suite 222 OK; mchp suite OK.
+* Note: mcc shows a stray "!" before the result for lines starting with !
+  (e.g. "!0"); not yet traced.
+
+== 2026-12-08 13:40:36
+
+* Added bitwise xor ^ (MCSH_OP_BXOR, integers) and exponentiation ** (MCSH_OP_POW).
+  ^ sits between AND and the comparisons, as in C.  ** is right-associative and
+  binds tighter than unary minus when written with a space (- 2 ** 2 is -4).
+  Integer ** with a negative exponent raises mcsh.calc.type_error.
+* The script lexer accepts ^ inside words; before, ^ was literal text.
+* Open: "-2 ** 2" with no space gives 4, because the word "-2" is a number
+  literal, so the minus is not unary.  Not changed yet.
+* Tests: test/script/0413-xor-pow-1.  Script suite 223 OK; mchp suite OK.
+
+== 2026-12-08 13:50:18
+
+* Added the try keyword: try BLOCK [catch BLOCK] (mcsh_do_try).  An exception
+  in the try block is reset and the catch block runs; without catch it is
+  discarded.  Return and exit pass through.  The catch block does not see the
+  exception text yet.
+* Test: test/script/4810-catch-1 (.out added).  Script suite 224 OK; mchp suite OK.
+
+== 2026-12-08 13:56:56
+
+* Fixed the open issue: -2 ** 2 gave 4.  The expression lexer read "-2" as one
+  word (a number literal), so the minus was not unary.  A word may now start
+  with "-" only when a letter, _, $, #, @ or . follows it; -2 lexes as MINUS 2.
+  -2 ** 2 is -4, -2 ^ 2 is -4, -x still lexes as the word "-x" (unchanged).
+* Test: test/script/0414-unary-pow-1.  Script suite 225 OK; mchp suite OK.
+
+== 2026-12-08 13:59:58
+
+* exit CODE FORMAT ARGS...: prints the printf-formatted message to stderr (with a
+  newline), then exits with CODE (builtin_exit reuses builtin_format_args on the
+  words after the code).
+* Test: test/script/4820-exit-msg-1 (TEST:FAIL, since exit 1 is nonzero).  Script
+  suite 226 OK; mchp suite OK.
+* README: new Exit section.
