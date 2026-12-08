@@ -55,6 +55,8 @@ Break down mcsh_format() into helpers  NEW: 2026-11-29
 
 https://www.reddit.com/r/C_Programming/comments/ozew2u/better_way_to_get_a_random_64_bit_integer
 
+Open issue: -2 ** 2 without a space gives 4. The word -2 is read as a number literal, so the minus is not unary. Python gives -4 here. Should I change the lexer so a leading minus is always the unary operator?
+
 Tests 5200 5201 5601 6116 6120
 
 These two don't seem to work:
@@ -91,7 +93,6 @@ switch statement NEW 2024-05-07
 Start on dev guide NEW 2024-05-16
 List initialization = L (( list a b c )) NEW 2024-06-06
 Add feature to output last result value from program execution (mechanism is implemented) NEW 2024-09-14
-Support negation, unary operators + - ! NEW 2024-09-20
 See TODO in mcsh_value_init() NEW 2024-09-21
 Buffering off by default, add option to turn it on. NEW 2024-09-21
 Intercept Ctrl-C (in readline?) NEW 2025-01-04
@@ -99,11 +100,8 @@ Move hp stuff into separate C file 2025-09-12
 Check parser headers: many UNUSED functions (due to -Wextra in Flycheck) but are really used: NEW 2025-11-13
 Revisit arg-splitting- only implemented for globs so far NEW 2026-01-23
 Use loop_check() in mcsh_do_loop() NEW 2026-01-23
-Make sure "3" is evaluated as a string for sorts and arithmetic. NEW 2026-01-28
 New builtin variables $stdin $stdout $stderr for read/write
-Rename mcsh_to_string() to mcsh_to_string_out() &
 New mcsh_to_string_new(): allocates a new string. NEW 2026-05-19
-Exception catch syntax.  NEW 2026-11-19
 Fix $? NEW 2026-11-19
 Fix module function calls of both uses: 'a.f 3' and '$a.f 3'
 Simplify flags.  Currently bool flags require -n:bool , because otherwise they expect the next argument.  Fix so that -n assumes bool, -n: assumes some argument, -n:bool is the bool, and -n:type expects the type NEW 2026-11-24
@@ -294,3 +292,5 @@ bake   $R { y1.out y2.out } from { x1.in x2.in x3.in }
 2026-12-08 Auto-help on signatures
 2026-12-08 ABOVE Support flags in signature for pwgen NEW 2024-08-06
 2026-12-08 Make > an alias for print and < an alias for read NEW 2024-09-14
+2026-12-08 Support negation, unary operators + - ! NEW 2024-09-20
+2026-12-08 Exception catch syntax.  NEW 2026-11-19
