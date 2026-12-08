@@ -2335,6 +2335,63 @@ builtin_jobs(mcsh_bb* bb)
   return true;
 }
 
+/**
+   set environment variables
+   export NAME=VALUE... and export NAME...:
+   NAME=VALUE sets the variable to VALUE
+   NAME alone sets it to the current value of the variable NAME
+*/
+static bool
+builtin_export(mcsh_bb* bb)
+{
+  mcsh_vm* vm = bb->module->vm;
+  if (bb->args->size < 2)
+    RAISE(bb->status, NULL, 0, "mcsh.env",
+          "env requires NAME=VALUE or NAME");
+  for (size_t i = 1; i < bb->args->size; i++)
+  {
+    mcsh_value* arg = bb->args->data[i];
+    mcsh_resolve(arg);
+    buffer B;
+    buffer_init(&B, 64);
+    mcsh_value_buffer(&vm->logger, arg, &B);
+    char* eq = strchr(B.data, '=');
+    if (eq != NULL)
+    {
+      // NAME=VALUE
+      if (eq == B.data)
+      {
+        buffer_finalize(&B);
+        RAISE(bb->status, NULL, 0, "mcsh.env", "env: no name before '='");
+      }
+      *eq = '\0';
+      setenv(B.data, eq + 1, 1);
+    }
+    else
+    {
+      // NAME: the current value of the MCSH variable NAME
+      mcsh_value* value = NULL;
+      if (! mcsh_stack_search(&vm->logger, vm->stack.current, B.data, &value))
+      {
+        // Build the message before B is freed
+        char message[256];
+        snprintf(message, sizeof(message),
+                 "export: no variable named '%s'", B.data);
+        buffer_finalize(&B);
+        RAISE(bb->status, NULL, 0, "mcsh.env", "%s", message);
+      }
+      buffer V;
+      buffer_init(&V, 64);
+      mcsh_value_buffer(&vm->logger, value, &V);
+      setenv(B.data, V.data, 1);
+      buffer_finalize(&V);
+    }
+    buffer_finalize(&B);
+  }
+  bb->status->code = MCSH_OK;
+  return true;
+}
+
 static void
 builtins_add()
 {
@@ -2389,6 +2446,7 @@ builtins_add()
   table_add(mcsh.builtins, "bg",        builtin_bg);
   table_add(mcsh.builtins, "wait",      builtin_wait);
   table_add(mcsh.builtins, "jobs",      builtin_jobs);
+  table_add(mcsh.builtins, "export",    builtin_export);
   table_add(mcsh.builtins, "exit",      builtin_exit);
 }
 

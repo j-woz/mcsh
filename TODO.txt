@@ -85,11 +85,9 @@ String interpolation: x=3 ; (( % "x=${x}" )) NEW 2024-04-21
 Properly combine variable evaluation and expansion $+A[2] NEW 2024-04-21
 Job list as actual list NEW 2024-04-21
 Extension functions
-MCHP <?if expr ?>
 Classes NEW: 2024-12-06: Postponed 2024-04-21
 IPC for forked shells like Python's multiprocessing.Queue
 switch statement NEW 2024-05-07
-Set environment variables: "env" aka "export" NEW 2024-05-09
 Support flags in signature for pwgen NEW 2024-08-06
 Start on dev guide NEW 2024-05-16
 List initialization = L (( list a b c )) NEW 2024-06-06
@@ -294,3 +292,4 @@ bake   $R { y1.out y2.out } from { x1.in x2.in x3.in }
 2026-11-29 Auto-run shell commands like Tcl NEW 2024-04-21
 2026-12-07 Expand %j to pid for job j NEW 2024-04-21
 2026-12-07 Wait for all jobs NEW 2024-04-21
+2026-12-07 Set environment variables via 'export' NEW 2024-05-09
