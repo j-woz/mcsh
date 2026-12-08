@@ -732,6 +732,10 @@ builtin_incr(mcsh_bb* bb)
   return true;
 }
 
+static bool builtin_format_args(mcsh_bb* bb, buffer* out);
+
+/** exit [CODE [FORMAT ARGS...]]: with a format, print the formatted
+    message to standard error first, then exit with CODE */
 static bool
 builtin_exit(mcsh_bb* bb)
 {
@@ -745,6 +749,26 @@ builtin_exit(mcsh_bb* bb)
     CHECK(rc, "builtin_exit: not integer");
     LOG(MCSH_LOG_BUILTIN, MCSH_INFO,
         "builtin exit: code=%"PRId64, code);
+  }
+  if (bb->args->size > 2)
+  {
+    // The format and its arguments are the words after the code: format
+    // them as printf does, with the code removed from the list
+    list_array A;
+    list_array_init(&A, bb->args->size - 1);
+    list_array_add(&A, bb->args->data[0]);
+    for (size_t i = 2; i < bb->args->size; i++)
+      list_array_add(&A, bb->args->data[i]);
+    mcsh_bb fmt_bb = *bb;
+    fmt_bb.args = &A;
+    buffer B;
+    buffer_init(&B, 64);
+    builtin_format_args(&fmt_bb, &B);
+    if (bb->status->code == MCSH_OK)
+      fprintf(stderr, "%s\n", B.data);
+    buffer_finalize(&B);
+    list_array_finalize(&A);
+    PROPAGATE(bb->status);
   }
   *bb->output = &mcsh_null;
   bb->status->code  = MCSH_EXIT;
