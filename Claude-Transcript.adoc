@@ -863,3 +863,17 @@ Open items:
 * Test: test/script/4820-exit-msg-1 (TEST:FAIL, since exit 1 is nonzero).  Script
   suite 226 OK; mchp suite OK.
 * README: new Exit section.
+
+== 2026-12-08 14:37:48
+
+* Fixed: typing "os" aborted (valgrind_fail in builtin_os).  It now raises
+  mcsh.exception.invalid_arguments "requires a subcommand".  A non-word subcommand
+  is also an exception, and an unknown subcommand returns without the CHECK on an
+  unset rc.
+* Test: test/script/3806-os-err-1.  Script suite 227 OK; mchp suite OK.
+
+== 2026-12-08 14:40:09
+
+* New builtin cd DIR (builtin_cd, replaces builtin_os_cd); the "os cd" form is
+  removed, so os cd now raises "unknown subcommand".  Tests 3030, 3031, 3805 use
+  cd; 3807-os-cd-gone-1 checks the removal.  README updated.

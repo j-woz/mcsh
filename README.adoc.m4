@@ -576,7 +576,7 @@ format is always the word after it.
 
 ----
 print (( os pwd ))          # working directory
-os cd /some/dir             # change directory (raises on failure)
+cd /some/dir                 # change directory (raises on failure)
 os mkdir data               # make directory, including parents
 os mv old new               # rename
 os rm file                  # remove
@@ -602,7 +602,7 @@ print error $s[error]       # ENOENT
 print $+s[error]            # 1: the key is present
 ----
 
-`os cd` changes the directory and `$PWD` follows it, as in a shell: `$PWD`
+`cd` changes the directory and `$PWD` follows it, as in a shell: `$PWD`
 is set at startup (replacing an inherited value that is not the current
 directory) and updated by every directory change.
 
