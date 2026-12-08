@@ -3039,6 +3039,8 @@ static bool mcsh_do_foreach(mcsh_module* module, list_array* args,
                             mcsh_value** output, mcsh_status* status);
 static bool mcsh_do_for(mcsh_module* module, list_array* args,
                         mcsh_value** output, mcsh_status* status);
+static bool mcsh_do_try(mcsh_module* module, list_array* args,
+                        mcsh_value** output, mcsh_status* status);
 static bool mcsh_do_repeat(mcsh_module* module, list_array* args,
                            mcsh_value** output, mcsh_status* status);
 
@@ -3055,6 +3057,7 @@ static char* keyword_list[] =
     "foreach",
     "repeat",
     "return",
+    "try",
     NULL
   };
 
@@ -3137,6 +3140,10 @@ do_keyword(mcsh_logger* logger, mcsh_module* module,
   {
     mcsh_do_repeat(module, values, output, status);
     printf("do_repeat returned: *output=%p\n", *output);
+  }
+  else if (strcmp(command, "try") == 0)
+  {
+    mcsh_do_try(module, values, output, status);
   }
   else if (strcmp(command, "return") == 0)
   {
@@ -3701,6 +3708,42 @@ mcsh_do_for(mcsh_module* module, list_array* args,
   }
   LOG(MCSH_LOG_CONTROL, MCSH_DEBUG, "for: done.");
   maybe_assign(output, value_result);
+  return true;
+}
+
+/** try BLOCK [catch BLOCK]: run the first block.  If it raises an
+    exception, the exception is cleared and the catch block (if any)
+    runs instead.  Without a catch block the exception is discarded.
+    Return and exit are not exceptions and pass through. */
+static bool
+mcsh_do_try(mcsh_module* module, list_array* args,
+            mcsh_value** output, mcsh_status* status)
+{
+  RAISE_IF(args->size != 2 && args->size != 4, status, NULL, 0,
+           "mcsh.syntax_error",
+           "try takes: try { ... } or try { ... } catch { ... }");
+  mcsh_value* body = args->data[1];
+  valgrind_assert_msg(body->type == MCSH_VALUE_BLOCK,
+                      "try body must be a block!");
+  mcsh_stmts_execute(module, &body->block->stmts, output, status);
+  if (status->code != MCSH_EXCEPTION)
+    return true;
+
+  mcsh_exception_reset(status);
+  if (args->size == 2)
+  {
+    maybe_assign(output, &mcsh_null);
+    return true;
+  }
+  mcsh_value* keyword = args->data[2];
+  RAISE_IF(keyword->type != MCSH_VALUE_STRING ||
+           strcmp(keyword->string, "catch") != 0,
+           status, NULL, 0, "mcsh.syntax_error",
+           "expected 'catch' after try block");
+  mcsh_value* handler = args->data[3];
+  valgrind_assert_msg(handler->type == MCSH_VALUE_BLOCK,
+                      "catch body must be a block!");
+  mcsh_stmts_execute(module, &handler->block->stmts, output, status);
   return true;
 }
 
