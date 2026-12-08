@@ -1383,20 +1383,22 @@ static bool
 builtin_os(mcsh_bb* bb)
 {
   if (bb->args->size <= 1)
-  {
-    valgrind_fail();
-  }
+    RAISE(bb->status, NULL, 0, "mcsh.exception.invalid_arguments",
+          "builtin os: requires a subcommand");
+  PROPAGATE(bb->status);
 
   mcsh_value* subcommand = bb->args->data[1];
-  valgrind_assert(subcommand->type == MCSH_VALUE_STRING);
+  mcsh_resolve(subcommand);
+  RAISE_IF(subcommand->type != MCSH_VALUE_STRING, bb->status, NULL, 0,
+           "mcsh.exception.invalid_arguments",
+           "builtin os: subcommand must be a word");
+  PROPAGATE(bb->status);
 
   bool rc;
   if (strcmp(subcommand->string, "env") == 0)
     rc = builtin_os_env(bb);
   else if (strcmp(subcommand->string, "pwd") == 0)
     rc = builtin_os_pwd(bb);
-  else if (strcmp(subcommand->string, "cd") == 0)
-    rc = builtin_os_cd(bb);
   else if (strcmp(subcommand->string, "pid") == 0)
     rc = builtin_os_pid(bb);
   else if (strcmp(subcommand->string, "..") == 0)
@@ -1415,8 +1417,11 @@ builtin_os(mcsh_bb* bb)
       rc = builtin_os_stat(bb);
 
   else
+  {
     RAISE(bb->status, NULL, 0, "mcsh.exception.invalid_arguments",
           "builtin os: unknown subcommand: '%s'", subcommand->string);
+    return true;
+  }
 
   CHECK(rc, "builtin os failed");
 
@@ -1455,13 +1460,14 @@ builtin_os_pwd(mcsh_bb* bb)
   return true;
 }
 
+/** cd DIR: change the working directory (raises on failure) */
 static bool
-builtin_os_cd(mcsh_bb* bb)
+builtin_cd(mcsh_bb* bb)
 {
-  valgrind_assert(bb->args->size == 3);
-  mcsh_value* path = bb->args->data[2];
+  EXCEPTION_ARGC_EQ(1);
+  mcsh_value* path = bb->args->data[1];
   mcsh_resolve(path);
-  TYPE_CHECK(path, MCSH_VALUE_STRING, bb->status, "cd", 2,
+  TYPE_CHECK(path, MCSH_VALUE_STRING, bb->status, "cd", 1,
              "argument must be a string directory name");
   // Use shell_chdir(), never chdir():
   //     it keeps the environment's PWD right.
@@ -2660,6 +2666,7 @@ builtins_add()
   table_add(mcsh.builtins, "break",     builtin_break);
   table_add(mcsh.builtins, "continue",  builtin_continue);
   table_add(mcsh.builtins, "os",        builtin_os);
+  table_add(mcsh.builtins, "cd",        builtin_cd);
   table_add(mcsh.builtins, "sleep",     builtin_sleep);
   table_add(mcsh.builtins, "clock",     builtin_clock);
   table_add(mcsh.builtins, "!",         builtin_bang);

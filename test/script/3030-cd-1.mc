@@ -1,5 +1,5 @@
 print (( $ ( 2 + 2 ) ))
 # print (( f )))
 # print $< os pwd >
-# os cd ..
+# cd ..
 # print $< os pwd >
