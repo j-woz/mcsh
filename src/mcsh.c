@@ -2454,6 +2454,7 @@ mcsh_signature_parse_block(mcsh_module* module,
   signature->extras    = false;
   signature->rest      = NULL;
   signature->rest_type = MCSH_VALUE_ANY;
+  signature->description = NULL;
   if (sgtokens->stmts.stmts.size == 0)
   {
     signature->count = 0;
@@ -2566,6 +2567,7 @@ mcsh_signature_parse_values(mcsh_module* module,
   signature->extras    = false;
   signature->rest      = NULL;
   signature->rest_type = MCSH_VALUE_ANY;
+  signature->description = NULL;
   if (N == 0)
   {
     signature->count = 0;
@@ -2766,6 +2768,7 @@ mcsh_signature_finalize(mcsh_signature* sg)
   }
   free(sg->slots);
   free(sg->rest);
+  free(sg->description);
 }
 
 bool mcsh_stmts_execute(mcsh_module* module, mcsh_stmts* stmts,
@@ -3561,7 +3564,7 @@ mcsh_do_loop(mcsh_module* module, list_array* args,
       }
       case MCSH_BREAK:
       {
-        printf("loop: caught break:\n");
+        LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop: caught break:");
         status->code = MCSH_OK;
         printf("break *output=%p\n", *output);
         loop_break = true;
@@ -3569,7 +3572,7 @@ mcsh_do_loop(mcsh_module* module, list_array* args,
       }
       case MCSH_CONTINUE:
       {
-        printf("loop: caught continue:\n");
+        LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop: caught continue:");
         // The remaining body stmts were already skipped by
         // mcsh_stmts_execute(): fall through to the end condition,
         // which must still be evaluated.
@@ -3578,15 +3581,16 @@ mcsh_do_loop(mcsh_module* module, list_array* args,
       }
       case MCSH_EXCEPTION:
       {
-        printf("loop: exception...\n");
-        printf("loop: %s\n", status->exception->tag);
+        LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop: exception...");
+        LOG(MCSH_LOG_CONTROL, MCSH_INFO,
+            "loop: %s", status->exception->tag);
         return true;
       }
       case MCSH_EXIT:
       case MCSH_RETURN:
       {
         mcsh_code_name(status->code, t);
-        printf("loop: caught code: %s\n", t);
+        LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop: caught code: %s", t);
         return true;
       }
       case MCSH_OK:
@@ -3639,7 +3643,8 @@ typedef struct
   bool loop_return : 1;
 } loop_result;
 
-static inline loop_result loop_check(mcsh_status* status);
+static inline loop_result loop_check(mcsh_logger* logger,
+                                     mcsh_status* status);
 
 static bool
 mcsh_do_foreach(mcsh_module* module, list_array* args,
@@ -3661,7 +3666,7 @@ mcsh_do_foreach(mcsh_module* module, list_array* args,
     mcsh_stmts_execute(module, &body->block->stmts,
                        &value_result, status);
 
-    loop_result result = loop_check(status);
+    loop_result result = loop_check(logger, status);
     if (result.loop_break)  goto loop_done;
     if (result.loop_return) goto loop_done;
   }
@@ -3700,7 +3705,7 @@ mcsh_do_for(mcsh_module* module, list_array* args,
     mcsh_stmts_execute(module, &body->block->stmts,
                        &value_result, status);
 
-    loop_result result = loop_check(status);
+    loop_result result = loop_check(logger, status);
     if (result.loop_break) break;
 
     mcsh_stmts_execute(module, &post->block->stmts,
@@ -3751,6 +3756,7 @@ static bool
 mcsh_do_repeat(mcsh_module* module, list_array* args,
                mcsh_value** output, mcsh_status* status)
 {
+  mcsh_logger* logger = &module->vm->logger;
   int index = 1;
   mcsh_value* name;
   switch (args->size)
@@ -3784,7 +3790,7 @@ mcsh_do_repeat(mcsh_module* module, list_array* args,
     mcsh_stmts_execute(module, &body->block->stmts,
                        &value_result, status);
     printf("executed\n");
-    loop_result result = loop_check(status);
+    loop_result result = loop_check(logger, status);
     if (result.loop_break)  break;
     if (result.loop_return) break;
   }
@@ -3793,7 +3799,7 @@ mcsh_do_repeat(mcsh_module* module, list_array* args,
 }
 
 static inline loop_result
-loop_check(mcsh_status* status)
+loop_check(mcsh_logger* logger, mcsh_status* status)
 {
   char t[64];
   loop_result result = {0};
@@ -3803,23 +3809,24 @@ loop_check(mcsh_status* status)
       valgrind_fail_msg("found MCSH_PROTO");
       break;
     case MCSH_BREAK:
-      printf("loop_check: caught break:\n");
+      LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop_check: caught break");
       status->code = MCSH_OK;
       result.loop_break = true;
       break;
     case MCSH_CONTINUE:
-      printf("loop_check: caught continue:\n");
+      LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop_check: caught continue");
       status->code = MCSH_OK;
       break;
     case MCSH_EXCEPTION:
-      printf("loop_check: hit exception: '%s' '%s'\n",
-             status->exception->tag, status->exception->text);
+      LOG(MCSH_LOG_CONTROL, MCSH_INFO,
+          "loop_check: hit exception: '%s' '%s'",
+          status->exception->tag, status->exception->text);
       result.loop_return = true;
       break;
     case MCSH_EXIT:
     case MCSH_RETURN:
       mcsh_code_name(status->code, t);
-      printf("loop: caught code: %s\n", t);
+      LOG(MCSH_LOG_CONTROL, MCSH_INFO, "loop: caught code: %s", t);
       result.loop_return = true;
       break;
     case MCSH_OK:
@@ -4257,7 +4264,6 @@ set_defaults(mcsh_signature* sg, mcsh_parameters* P,
     LOG(MCSH_LOG_CONTROL, MCSH_DEBUG, "set_defaults: j=%i", j);
     if (P->values[j] == NULL)
     {
-      printf(" found NULL\n");
       if (sg->slots[j].dflt != NULL)
       {
         set_positional_at(sg, sg->slots[j].dflt, false, P, j, status);
@@ -4769,6 +4775,10 @@ node_to_thing_token(mcsh_module* module, mcsh_node* node)
   // printf("node_to_thing_token: '%s'\n", token);
   mcsh_thing* thing = mcsh_thing_token_new_string(module, token);
   thing->data.token->quoted = node->quoted;
+  // "text"@{doc} carries its doc as the second child (see
+  // mcsh_script_token)
+  if (node->children.size > 1)
+    thing->data.token->doc = strdup_checked(node->children.data[1]);
   // An unquoted x@{doc} keeps x as the text and doc as the documentation
   if (! node->quoted)
   {

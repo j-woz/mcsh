@@ -4,6 +4,7 @@
 */
 
 #include <assert.h>
+#include <ctype.h>
 #include <glob.h>
 #include <regex.h>
 #include <string.h>
@@ -1245,6 +1246,8 @@ static mcsh_value*
 expand(mcsh_vm* vm, variable* v, mcsh_value* value)
 {
   mcsh_value* result;
+  // A signature parameter is a link to its value: expand the value
+  mcsh_resolve(value);
   switch (v->expander.type)
   {
     case EXPANDER_SIZE:
@@ -1338,6 +1341,27 @@ static mcsh_value* expand_regex_replace(mcsh_vm* vm,
                                         mcsh_value* value,
                                         char* p);
 
+/** A regex that is just $NAME takes its pattern from the variable NAME,
+    as in $file/$PATTERN.  Otherwise the text is the pattern as written.
+    The result is text, or buf when the variable's value is used. */
+static const char*
+regex_pattern(mcsh_vm* vm, const char* text, char* buf, size_t size)
+{
+  if (text[0] != '$' || text[1] == '\0')
+    return text;
+  for (const char* c = text + 1; *c != '\0'; c++)
+    if (!isalnum((unsigned char) *c) && *c != '_')
+      return text;
+  mcsh_value* value = NULL;
+  if (!mcsh_stack_search(&vm->logger, vm->stack.current, text + 1, &value))
+    return text;
+  mcsh_resolve(value);
+  if (value->type != MCSH_VALUE_STRING)
+    return text;
+  snprintf(buf, size, "%s", value->string);
+  return buf;
+}
+
 static mcsh_value*
 expand_regex(mcsh_vm* vm, variable* v, mcsh_value* value)
 {
@@ -1357,7 +1381,9 @@ static mcsh_value* expand_regex_test(UNUSED mcsh_vm* vm,
                                      variable* v,
                                      mcsh_value* value)
 {
-  char* pattern = v->expander.text;
+  char buf[1024];
+  const char* pattern = regex_pattern(vm, v->expander.text,
+                                      buf, sizeof(buf));
   printf("pattern: '%s'\n", pattern);
   printf("string: '%s'\n", value->string);
   regmatch_t match;
@@ -1396,7 +1422,9 @@ expand_regex_replace(mcsh_vm* vm, variable* v, mcsh_value* value,
 {
   *p = '\0';
   p++;
-  char* pattern = v->expander.text;
+  char buf[1024];
+  const char* pattern = regex_pattern(vm, v->expander.text,
+                                      buf, sizeof(buf));
   char* subst = p;
   printf("pattern: '%s' subst: '%s'\n", pattern, subst);
 

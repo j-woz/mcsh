@@ -430,6 +430,12 @@ builtin_as_int(mcsh_bb* bb)
   mcsh_logger* logger = &bb->module->vm->logger;
   mcsh_value* value = bb->args->data[2];
   mcsh_resolve(value);
+  // An integer is already an int: converting it gives the same value
+  if (value->type == MCSH_VALUE_INT)
+  {
+    maybe_assign(bb->output, mcsh_value_new_int(value->integer));
+    return true;
+  }
   EXCEPTION_SUBARG_TYPE("int", value, MCSH_VALUE_STRING, 2);
   LOG(MCSH_LOG_BUILTIN, MCSH_INFO,
       "builtin_as_int: '%s'", value->string);
@@ -1015,8 +1021,26 @@ link_to_public(mcsh_module* module,
 
 void mcsh_strings_to_args(mcsh_vm* vm, char** A, list_array* L);
 
+/** The index in bb->args of the -H "text" script description, or 0 if
+    the signature has none.  The index is of the -H; the text follows it. */
+static size_t
+sg_desc_index(mcsh_bb* bb)
+{
+  mcsh_logger* logger = &bb->module->vm->logger;
+  size_t n = list_array_size(bb->args);
+  for (size_t i = 1; i < n; i++)
+  {
+    char b[1024];
+    mcsh_to_string(logger, b, 1024, bb->args->data[i]);
+    if (strcmp(b, "-H") == 0)
+      return i;
+  }
+  return 0;
+}
+
 /** Give each signature slot the documentation of its word, if any.
-    docs is indexed like bb->args, where index 0 is "signature". */
+    docs is indexed like bb->args, where index 0 is "signature".  The
+    -H "text" pair is not a parameter and is skipped. */
 static void
 sg_assign_docs(mcsh_bb* bb, mcsh_signature* sg)
 {
@@ -1024,9 +1048,15 @@ sg_assign_docs(mcsh_bb* bb, mcsh_signature* sg)
     return;
   mcsh_logger* logger = &bb->module->vm->logger;
   size_t n = list_array_size(bb->args);
+  size_t h = sg_desc_index(bb);
   size_t slot = 0;
   for (size_t i = 1; i < n && slot < sg->count; )
   {
+    if (h != 0 && (i == h || i == h + 1))
+    {
+      i++;
+      continue;
+    }
     char b[1024];
     mcsh_to_string(logger, b, 1024, bb->args->data[i]);
     // A default "name=value" is three words: "=", name, value
@@ -1081,6 +1111,52 @@ sg_row(size_t width, const char* label, const char* doc)
   printf("\n");
 }
 
+/** One help row for a parameter: its doc, then its type if it has one,
+    then its default value if it has one, e.g. "count (type: int)
+    (default: 5)" */
+static void
+sg_slot_row(mcsh_vm* vm, size_t width, const char* label,
+            mcsh_slot* slot)
+{
+  char type[128] = "";
+  if (slot->type != MCSH_VALUE_ANY)
+  {
+    char name[64];
+    mcsh_value_type_name(slot->type, name);
+    snprintf(type, sizeof(type), "(type: %s)", name);
+  }
+  char def[512] = "";
+  if (slot->dflt != NULL)
+  {
+    char v[256];
+    mcsh_to_string(&vm->logger, v, sizeof(v), slot->dflt);
+    if (slot->dflt->type == MCSH_VALUE_STRING && v[0] == '\0')
+      snprintf(def, sizeof(def), "(default: \"\")");
+    else
+      snprintf(def, sizeof(def), "(default: %s)", v);
+  }
+  size_t n = 4 + (slot->doc != NULL ? strlen(slot->doc) : 0) +
+             strlen(type) + strlen(def);
+  char* text = malloc_checked(n);
+  text[0] = '\0';
+  if (slot->doc != NULL)
+    strcat(text, slot->doc);
+  if (type[0] != '\0')
+  {
+    if (text[0] != '\0')
+      strcat(text, " ");
+    strcat(text, type);
+  }
+  if (def[0] != '\0')
+  {
+    if (text[0] != '\0')
+      strcat(text, " ");
+    strcat(text, def);
+  }
+  sg_row(width, label, text[0] != '\0' ? text : NULL);
+  free(text);
+}
+
 /** Print the python-style help screen for a script's signature */
 static void
 sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
@@ -1108,6 +1184,8 @@ sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
   else if (sg->extras)
     printf(" [...]");
   printf("\n");
+  if (sg->description != NULL)
+    printf("\n%s\n", sg->description);
 
   // Column for the descriptions: wide enough for every label, and
   // at least as wide as "-h"
@@ -1132,7 +1210,7 @@ sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
       mcsh_slot* slot = &sg->slots[i];
       if (slot->flag)
         continue;
-      sg_row(width, slot->name, slot->doc);
+      sg_slot_row(vm, width, slot->name, slot);
     }
   }
 
@@ -1145,7 +1223,7 @@ sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
       continue;
     char label[256];
     sg_label(slot, label, sizeof(label));
-    sg_row(width, label, slot->doc);
+    sg_slot_row(vm, width, label, slot);
   }
 }
 
@@ -1159,16 +1237,36 @@ builtin_signature(mcsh_bb* bb)
   mcsh_module* module = bb->module;
   mcsh_vm*     vm     = module->vm;
 
-  /** List of mcsh_value* */
+  // -H "text" gives the script a description; it is not a parameter
+  size_t h = sg_desc_index(bb);
+  char* description = NULL;
+  if (h != 0)
+  {
+    RAISE_IF(h + 1 >= bb->args->size, bb->status, NULL, 0,
+             "mcsh.syntax_error", "-H needs a description text");
+    mcsh_value* text = bb->args->data[h + 1];
+    mcsh_resolve(text);
+    char t[1024];
+    mcsh_to_string(&module->vm->logger, t, 1024, text);
+    description = strdup_checked(t);
+  }
+  PROPAGATE(bb->status);
+
+  /** List of mcsh_value*: the signature words, skipping "signature" and
+      any -H "text" pair */
   list_array args;
-  list_array_init(&args, list_array_size(bb->args) - 1);
-  // Copy bb->args[1..] (the signature tokens, skipping "signature")
-  // into args.  Signature is list_array_last(source, target, start).
-  list_array_last(bb->args, &args, 1);
+  list_array_init(&args, list_array_size(bb->args));
+  for (size_t i = 1; i < list_array_size(bb->args); i++)
+  {
+    if (h != 0 && (i == h || i == h + 1))
+      continue;
+    list_array_add(&args, bb->args->data[i]);
+  }
 
   mcsh_signature sg;
   mcsh_signature_parse_values(module, &sg, &args, bb->status);
   PROPAGATE(bb->status);
+  sg.description = description;
   sg_assign_docs(bb, &sg);
 
   // -h prints the help for this script and exits

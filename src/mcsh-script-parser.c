@@ -11,6 +11,25 @@ mcsh_script_token(char* term, int line)
   // one-token lookahead means the flag at reduction time may reflect
   // the next token rather than the one being reduced.
   size_t len = strlen(term);
+
+  // "text"@{doc}: a quoted token whose documentation follows the closing
+  // quote.  The doc is kept as the token's second child; the text is the
+  // first child, as for every other token.
+  if (len >= 2 && term[0] == '"' && term[len-1] == '}')
+  {
+    char* at = strstr(term, "\"@{");
+    if (at != NULL && at > term)
+    {
+      size_t text_len = (size_t) (at - (term + 1));
+      mcsh_node* node = mcsh_node_token_sized(term + 1, text_len, line);
+      node->quoted = true;
+      char* doc = term + (at - term) + 3;
+      size_t doc_len = (size_t) (term + len - 1 - doc);
+      list_array_add(&node->children, strndup(doc, doc_len));
+      return node;
+    }
+  }
+
   char* p;
   size_t count;
   bool quoted = (len >= 2 && term[0] == '"' && term[len-1] == '"');

@@ -164,6 +164,10 @@ struct mcsh_signature_s
   /// Name of the rest parameter, or NULL if it is anonymous (...)
   /// or if there is none.
   char*      rest;
+  /// Description of the script, written -H "text" in its signature, or
+  /// NULL.  Shown by the -h help.  Only a script's top-level signature
+  /// has one.
+  char*      description;
   /// Type that each rest argument must have; MCSH_VALUE_ANY if
   /// untyped.  Written NAME:TYPE...
   mcsh_value_type rest_type;
