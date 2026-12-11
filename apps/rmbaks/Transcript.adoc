@@ -248,3 +248,58 @@ error.
   (`loop: caught continue:`, etc.) should become `LOG` calls. The loop tests
   currently assert against this output, so changing it means updating the
   corresponding `.out` files.
+
+== Run 2026-12-11 14:40:38
+
+Restored `rmbaks.mc` to the committed version and kept the signature
+(`DIR=. PATTERN=""`) and `cd` changes.  Ran it on a fresh copy of the
+generated tree, made by `mk-baks.mc` in a scratch directory and restored
+from a snapshot before each run.
+
+Results (`bin/mcsh`, `VALGRIND` not used):
+
+* Six runs from the same snapshot: all exit `0`, no exception or assertion.
+  Final file counts 7, 10, 8, 10, 8, 11.
+* `~0~` backups: with `g.bak.~0~` and `h.bak.~0~` added, three runs all exit
+  `0`.  The `$k == $last` guard keeps `~0~` in place, so the divide-by-zero
+  of Issue 2 does not happen.
+* Lone backups: `z.bak.~0~` and `y.bak.~7~`, each alone for its base, are left
+  unchanged, as the `$#L > 1` guard intends.
+
+Not verified here: the `os mv` destination check (Issue 1) and the modulo
+error text.  The `PATTERN` parameter is accepted but not used.
+
+== PATTERN filter 2026-12-11 15:14:45
+
+* `$file/$PATTERN` tested the literal text `$PATTERN`, so the filter never
+  matched.  A regex that is just `$NAME` now takes its pattern from the variable
+  NAME (regex_pattern in src/mcsh-data.c).
+* `rmbaks.mc` anchors PATTERN as a prefix: `= re (( + "^" $PATTERN ))`, and the
+  filter tests `$file/$re`.
+* Checked on a scratch copy: PATTERN=zz left every zz.* file alone and thinned
+  the others; PATTERN=q left q.* alone; no PATTERN thinned everything.  Exit 0
+  in each case.
+* Not added as a suite test: the regex code still prints `pattern:` and
+  `string:` lines, which would be baked into the expected output.
+
+== Thinning check after the syntax change (2026-12-11 15:19:25)
+
+* The rewrite to name=value and $ name = expr changed `c` to an integer
+  (`$ c = $file[$j:$n]`).  `as int $c` then raised mcsh.invalid_type, so every run
+  exited 1.
+* `as int` now returns an int argument unchanged (builtin_as_int).  The script
+  was not edited.
+* Fresh tree, no pattern: 14 files before, 8 after, exit 0, no errors.
+* Fresh tree, PATTERN=f: all f.* files kept (14 before and after), exit 0, no errors.
+* The rmbaks README already describes PATTERN; no change needed.
+
+== PATTERN selects files (2026-12-11 15:26:28)
+
+* The filter skipped names that start with PATTERN, so `rmbaks.mc data f` left the
+  f files alone.  It now thins only names that start with PATTERN:
+  `if { $ $file/$re } { } or { continue }`.  With an empty PATTERN the regex is
+  `^`, which matches every name, so all files are thinned as before.
+* Checked on a scratch copy of the data: PATTERN=f leaves the f files with 2 fewer
+  backups (15 to 13); PATTERN empty thins everything; exit 0, no errors.
+* The README already describes PATTERN as limiting the thinning to matching
+  prefixes, so no change was needed.

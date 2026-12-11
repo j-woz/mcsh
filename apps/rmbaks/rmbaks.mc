@@ -1,29 +1,39 @@
 #!/usr/bin/env mcsh
 
-signature DIR
+# MCSH APPS RMBAKS
+
+signature DIR=.@{directory in which to run}              \
+          PATTERN=""@{optional, prefix pattern to match} \
+          -H "removes numbered backups"
+
 print DIR: $DIR
-os cd $DIR
+cd $DIR
 = files (( list ))
 + $files *
 
 = map (( table ))
 
+# PATTERN is a prefix: anchor it to the start of the name
+re=(( + "^" $PATTERN ))
+
 foreach file $files {
+  # Only files whose names start with PATTERN are thinned
+  # (^ matches all names when PATTERN is empty)
+  if { $ $file/$re } { } or { continue }
   print file: $file
   # Only numbered backups: a tilde, one or more digits, a trailing tilde
   # at end of name (e.g. foo.~12~).  Uses POSIX basic regex, so the
   # one-or-more is [0-9][0-9]* rather than [0-9]+.
   if { $ $file/~[0-9][0-9]*~$ } {
     print rmbaks MATCH
-    = i (( find $file ~ ))
+    i=(( find $file ~ ))
     # print i: $i
-    = base $file[0:$i]
-    print rmbaks file: $base
-    = j (( $ $i + 1 ))
+    base=$file[0:$i]
+    $ j = $i + 1
     # print rmbaks j: $j
-    = n (( $ $#file - 1 ))
+    $ n = $#file - 1
     # print n: $n
-    = c $file[$j:$n]
+    $ c = $file[$j:$n]
     # print n: $n
     print rmbaks index: $c
     # print test $+map[$file]
@@ -57,11 +67,11 @@ foreach b $bases {
   if { $ $#L > 1 } {
     sort $L
     print $L
-    = last 0
+    last=0
     print last $last
-    for { = i 0 } { $ $i < $#L } { ++ i } {
+    for { i=0 } { $ $i < $#L } { ++ i } {
       print i is $i
-      = k $L[$i]
+      k=$L[$i]
       print k is $k
       if { $ $random % 2 == 0 } {
         print delete $k
@@ -72,11 +82,13 @@ foreach b $bases {
         # $k - $last is 0, which would divide by zero;
         # just leave that backup in place.
         if { $ $k > $last } {
-          = new (( $ $k - ( $random % ( $k - $last ) ) ))
+          $ new = $k - ( $random % ( $k - $last ) )
           print new is $new
-          os mv  (( + $b ~ $k ~ )) (( + $b ~ $new ~ ))
+          if { $ $new != $k } {
+            os mv  (( + $b ~ $k ~ )) (( + $b ~ $new ~ ))
+          }
         }
-        = last $k
+        last=$k
       }
     }
   }

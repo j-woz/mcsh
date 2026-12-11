@@ -4,9 +4,9 @@
 # backups of each.  MCSH port of mk-baks.sh.
 
 # $this is the directory containing this script (cf. zsh ${0:h:A}).
-os cd $this
+cd $this
 os mkdir data
-os cd data
+cd data
 
 = files (( list ))
 + $files f g h
@@ -14,7 +14,7 @@ os cd data
 foreach f $files {
   ! touch $f
   # Keep making numbered backups until random % 4 == 0.
-  loop while { $ $random % 4 != 0 } {
+  loop while { $ $random % 8 != 0 } {
     ! cp -v "--backup=numbered" $f (( + $f ".bak" ))
   }
 }

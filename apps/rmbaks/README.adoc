@@ -1,0 +1,48 @@
+= MCSH App: rmbaks
+
+Cleans up backup files assuming GNU conventions about backup files with `~`.
+
+GNU `cp`, `mv`, and `emacs` create many backup files with names like `name.~N~` .
+
+`rmbaks.mc` thins and renumbers numbered backups in a
+directory.  For each base name, it keeps a random subset of the backups and
+renumbers the rest so that their numbers stay in order.  Files that are not
+numbered backups are left alone.
+
+== Usage
+
+----
+mcsh apps/rmbaks/rmbaks.mc [DIR] [PATTERN]
+----
+
+* `DIR` defaults to `.`.  The script changes into `DIR` and works there.
+* `PATTERN`, if given, limits the backup deletion to files with a prefix that matches that `PATTERN`.
+
+== Behaviour
+
+* A file is a backup when its name ends in `~N~`, where `N` is one or more
+  digits, preceded by another `~`, as `cp --backup=numbered` makes them.
+* For each base name with more than one backup, each backup is either deleted
+  or renamed to a lower number, chosen at random between `N` and the next lowest
+  backup on disk.
+** This has the property of retaining fewer older backups,
+   and more recent backups.
+* A base with a single backup is left alone.
+* A `~0~` backup is never renamed, because the new number would divide by zero.
+
+== Test scripts
+
+`mk-baks.mc` creates `f`, `g` and `h` with a random number of numbered backups
+of each, in a `data/` directory under the script's own directory:
+
+----
+mcsh apps/rmbaks/mk-baks.mc
+mcsh apps/rmbaks/rmbaks.mc apps/rmbaks/data
+----
+
+The `data/` directory is git-ignored.  Copy it before a run if you want to
+run again from the same state.
+
+== Notes
+
+See `Transcript.adoc` for the investigation notes and the issues found.

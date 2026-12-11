@@ -877,3 +877,54 @@ Open items:
 * New builtin cd DIR (builtin_cd, replaces builtin_os_cd); the "os cd" form is
   removed, so os cd now raises "unknown subcommand".  Tests 3030, 3031, 3805 use
   cd; 3807-os-cd-gone-1 checks the removal.  README updated.
+
+== 2026-12-11 14:52:13
+
+* Quoted tokens may carry docs: "text"@{doc}.  The lexer reads the whole token
+  (STRINGLITERAL followed by @{...}); mcsh_script_token keeps the doc as the
+  second child of the token node, and node_to_thing_token stores it in the
+  token.  A quoted literal containing @{ is still plain text.
+* Fixes rmbaks.mc -h (PATTERN=""@{...}).
+* Test: test/script/0415-quoted-doc-1.  Script suite 229 OK; mchp suite OK.
+* Not changed: -H "text" is still special-cased in signature only.  Builtin
+  flags were discussed but not started.
+
+== 2026-12-11 15:02:09
+
+* -h help rows show the default after the doc: "(default: X)"; an empty string
+  default shows as (default: "").  A bool flag shows (default: false) too, since
+  its implicit default is stored as a slot default.
+* README: help section notes the default display.
+
+== 2026-12-11 15:03:32
+
+* -h help rows show a typed parameter as (type: T) (mcsh_value_type_name), before its
+  default.  Untyped parameters show no type.  Bool flags show (type: bool).
+
+== 2026-12-11 15:14:23
+
+* PATTERN filter fixed: a regex that is just $NAME takes its pattern from NAME
+  (regex_pattern, src/mcsh-data.c).  rmbaks.mc anchors PATTERN as a prefix.
+  Checked by hand.  README regex section updated.
+
+== 2026-12-11 15:19:25
+
+* as int: an int argument is returned unchanged (builtin_as_int).  Strings still
+  parse as before.  README Conversions section updated.
+* rmbaks.mc: the lines moved to name=value and $ name = expr forms broke the
+  thinning (call to as int given an int).  The as int change fixes that.  Thinning
+  checked on a fresh tree: no PATTERN 14 -> 8, PATTERN=f leaves f.* alone; exit 0,
+  no errors.  Test suites not run.
+
+== 2026-12-11 15:26:28
+
+* rmbaks.mc: PATTERN now selects the files to thin (names starting with PATTERN)
+  instead of skipping them.  Checked on a copy of the data.  No suite run.
+
+== 2026-12-11 15:37:11
+
+* loop_check now takes the logger and reports break, continue, exception and
+  exit/return through LOG(MCSH_LOG_CONTROL, MCSH_INFO), as mcsh_do_loop does,
+  instead of printf.  The three loop tests that expected those lines (4204-break,
+  4205-continue, 4206-forever) have their .out files regenerated.  Loop tests 42xx
+  run; full suite not run.

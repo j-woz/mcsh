@@ -397,6 +397,14 @@ print $x/cdx        # 0   -- no match
 print $x/cd/O88O    # abO88Oef   -- substitute
 ----
 
+If the regex is just `$NAME`, the pattern is the value of the variable `NAME`:
+
+----
+PAT=zz
+file=zz.bak
+if { $ $file/$PAT } { print matched }   # prints: matched
+----
+
 === Globbing
 
 An unquoted word containing `*` is expanded against the filesystem, and
@@ -650,9 +658,13 @@ import submodule            # import a module; names become submodule.NAME
 === Conversions and inspection
 
 ----
-print (( type $x ))         # the type name
+print (( type $x ))       # the type name
 n=(( as int "42" ))       # parse to int
+n=(( as int $n ))         # an int is already an int: same value
 ----
+
+`as int` parses a string to an integer.  An integer argument is returned
+unchanged.  Any other type raises `mcsh.invalid_type`.
 
 === Exit
 
@@ -862,7 +874,7 @@ rest parameter, which collects any extra arguments.
 | `+rest...+`     | A rest parameter: a list of the leftover arguments.
 | `+rest:int...+` | A typed rest parameter: each leftover is type-checked.
 | `+...+`         | Allows extra arguments without naming them.
-| `x@{doc}`       | Documentation for `x`, shown by `-h`.  Any token may carry it, and the doc may span lines.
+| `x@{doc}`       | Documentation for `x`, shown by `-h`.  Any token may carry it, including a quoted one, `"text"@{doc}`, and the doc may span lines.
 |===
 
 A rest parameter must be the last parameter, cannot have a default or be a flag, and cannot repeat another parameter's name.
@@ -890,6 +902,9 @@ options:
   -h  show this help message and exit
   -s  run in special mode
 ----
+
+The help shows each typed parameter's type as `(type: T)`, then its default after its doc, as `(default: X)`.
+A bool flag shows `(default: false)` unless it is given another default.
 
 Each token's doc is stored with the token in the parse tree.  Leading and
 trailing white space inside the braces is not part of the doc.  A function's
