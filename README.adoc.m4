@@ -666,13 +666,6 @@ n=(( as int $n ))         # an int is already an int: same value
 `as int` parses a string to an integer.  An integer argument is returned
 unchanged.  Any other type raises `mcsh.invalid_type`.
 
-=== Exit
-
-----
-exit                        # exit 0
-exit 1                      # exit with a code
-----
-
 === Miscellaneous builtin commands
 
 ==== Assignment as command
