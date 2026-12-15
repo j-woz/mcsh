@@ -869,7 +869,9 @@ rest parameter, which collects any extra arguments.
 | `x:int`         | Typed; the argument is type-checked.
 | `x=789`         | A default value (used when the argument is absent).
 | `x:int=789`     | Typed with a default.
-| `-v:bool=false` | A boolean *flag*: the token `-v` sets it to `true`.  The `=false` is optional.
+| `-v`            | A boolean *flag*: the token `-v` sets it to `true`.  A flag with no type and no default is bool.
+| `-v:bool=false` | A boolean flag with an explicit default.  The `=false` is optional.
+| `-x:`           | A flag of any type: `-x VALUE` sets it to the value's type.
 | `-o=out`        | A value flag: `-o VALUE` sets it; defaults to `out`.
 | `+rest...+`     | A rest parameter: a list of the leftover arguments.
 | `+rest:int...+` | A typed rest parameter: each leftover is type-checked.
