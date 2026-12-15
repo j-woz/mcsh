@@ -1021,54 +1021,144 @@ link_to_public(mcsh_module* module,
 
 void mcsh_strings_to_args(mcsh_vm* vm, char** A, list_array* L);
 
-/** The index in bb->args of the -H "text" script description, or 0 if
-    the signature has none.  The index is of the -H; the text follows it. */
-static size_t
-sg_desc_index(mcsh_bb* bb)
+/** One parameter a builtin takes, written as in a script signature:
+    "-NAME:type" (a flag), "NAME:type" (positional), "..." (extras).
+    dflt is the default's text, or NULL for none.  A bare "-NAME" is a
+    bool flag, as in a signature. */
+typedef struct
 {
-  mcsh_logger* logger = &bb->module->vm->logger;
-  size_t n = list_array_size(bb->args);
-  for (size_t i = 1; i < n; i++)
+  const char* spec;
+  const char* dflt;
+} bparam;
+
+/** The parsed arguments of a builtin, bound by the same signature
+    code that a script's signature uses. */
+typedef struct
+{
+  mcsh_signature  sg;
+  mcsh_parameters P;
+} bargs;
+
+/** Parse bb->args[1..] against params.  The params are turned into a
+    signature by mcsh_signature_parse_values(), and the words are bound
+    by mcsh_parameterize(), so types, defaults and flags are checked the
+    same way as for a script.  Sets bb->status on error. */
+static bool
+bargs_parse(bargs* a, mcsh_bb* bb, const bparam* params, size_t n)
+{
+  mcsh_module* module = bb->module;
+
+  // Declaration words: "spec", or "=", "spec", "default" for a default
+  list_array D;
+  list_array_init(&D, 3 * n + 1);
+  for (size_t i = 0; i < n; i++)
   {
-    char b[1024];
-    mcsh_to_string(logger, b, 1024, bb->args->data[i]);
-    if (strcmp(b, "-H") == 0)
-      return i;
+    if (params[i].dflt != NULL)
+    {
+      list_array_add(&D, mcsh_value_new_string("="));
+      list_array_add(&D, mcsh_value_new_string(params[i].spec));
+      list_array_add(&D, mcsh_value_new_string(params[i].dflt));
+    }
+    else
+      list_array_add(&D, mcsh_value_new_string(params[i].spec));
   }
-  return 0;
+  mcsh_signature_parse_values(module, &a->sg, &D, bb->status);
+  list_array_finalize(&D);
+  if (bb->status->code != MCSH_OK)
+    return false;
+
+  // The words of the builtin, as arguments (names NULL: positional)
+  size_t N = list_array_size(bb->args);
+  list_array A;
+  list_array_init(&A, N);
+  for (size_t i = 1; i < N; i++)
+  {
+    mcsh_arg* arg = malloc_checked(sizeof(mcsh_arg));
+    arg->name  = NULL;
+    arg->value = bb->args->data[i];
+    mcsh_resolve(arg->value);
+    arg->text  = false;
+    list_array_add(&A, arg);
+  }
+  mcsh_parameterize(&a->sg, &A, &a->P, bb->status);
+  for (size_t i = 0; i < list_array_size(&A); i++)
+    free(list_array_get(&A, i));
+  list_array_finalize(&A);
+  return bb->status->code == MCSH_OK;
+}
+
+/** The slot index of a named parameter, or -1 */
+static int
+bargs_slot(bargs* a, const char* name)
+{
+  for (uint16_t k = 0; k < a->sg.count; k++)
+    if (strcmp(a->sg.slots[k].name, name) == 0)
+      return k;
+  return -1;
+}
+
+/** The bound value of a named parameter, or NULL if it has none */
+static mcsh_value*
+bargs_value(bargs* a, const char* name)
+{
+  int k = bargs_slot(a, name);
+  return k >= 0 ? a->P.values[k] : NULL;
+}
+
+/** Was the bool flag given? */
+static bool
+bargs_flag(bargs* a, const char* name)
+{
+  mcsh_value* v = bargs_value(a, name);
+  return v != NULL && v->integer != 0;
+}
+
+/** The doc of the word that a bound value came from, or NULL.  Values
+    passed through unchanged keep their identity, so the word is found
+    by pointer. */
+static char*
+bargs_doc(mcsh_bb* bb, mcsh_value* value)
+{
+  if (bb->docs == NULL)
+    return NULL;
+  for (size_t i = 1; i < list_array_size(bb->args); i++)
+    if (bb->args->data[i] == value)
+      return bb->docs[i];
+  return NULL;
+}
+
+static void
+bargs_free(bargs* a)
+{
+  mcsh_parameters_finalize(&a->P);
 }
 
 /** Give each signature slot the documentation of its word, if any.
-    docs is indexed like bb->args, where index 0 is "signature".  The
-    -H "text" pair is not a parameter and is skipped. */
+    words are the extras of the signature, in order: each is a word of
+    the script's declaration, so its doc is found by bargs_doc(). */
 static void
-sg_assign_docs(mcsh_bb* bb, mcsh_signature* sg)
+sg_assign_docs(mcsh_bb* bb, list_array* words, mcsh_signature* sg,
+               mcsh_logger* logger)
 {
-  if (bb->docs == NULL)
-    return;
-  mcsh_logger* logger = &bb->module->vm->logger;
-  size_t n = list_array_size(bb->args);
-  size_t h = sg_desc_index(bb);
+  size_t n = list_array_size(words);
   size_t slot = 0;
-  for (size_t i = 1; i < n && slot < sg->count; )
+  for (size_t i = 0; i < n && slot < sg->count; )
   {
-    if (h != 0 && (i == h || i == h + 1))
-    {
-      i++;
-      continue;
-    }
     char b[1024];
-    mcsh_to_string(logger, b, 1024, bb->args->data[i]);
+    mcsh_value* w = words->data[i];
+    mcsh_to_string(logger, b, 1024, w);
     // A default "name=value" is three words: "=", name, value
     char* doc;
     if (strcmp(b, "=") == 0 && i + 2 < n)
     {
-      doc = bb->docs[i+2] != NULL ? bb->docs[i+2] : bb->docs[i+1];
+      doc = bargs_doc(bb, words->data[i+2]);
+      if (doc == NULL)
+        doc = bargs_doc(bb, words->data[i+1]);
       i += 3;
     }
     else
     {
-      doc = bb->docs[i];
+      doc = bargs_doc(bb, w);
       i += 1;
     }
     if (doc != NULL)
@@ -1237,37 +1327,26 @@ builtin_signature(mcsh_bb* bb)
   mcsh_module* module = bb->module;
   mcsh_vm*     vm     = module->vm;
 
-  // -H "text" gives the script a description; it is not a parameter
-  size_t h = sg_desc_index(bb);
-  char* description = NULL;
-  if (h != 0)
-  {
-    RAISE_IF(h + 1 >= bb->args->size, bb->status, NULL, 0,
-             "mcsh.syntax_error", "-H needs a description text");
-    mcsh_value* text = bb->args->data[h + 1];
-    mcsh_resolve(text);
-    char t[1024];
-    mcsh_to_string(&module->vm->logger, t, 1024, text);
-    description = strdup_checked(t);
-  }
+  // -H "text" gives the script a description; the rest is the signature
+  // of the script.  Parsed by the same binder as a script's own signature.
+  static const bparam sg_params[] = {
+    { "-H:string", "" },
+    { "...",       NULL },
+  };
+  bargs ba;
+  bargs_parse(&ba, bb, sg_params, 2);
   PROPAGATE(bb->status);
 
-  /** List of mcsh_value*: the signature words, skipping "signature" and
-      any -H "text" pair */
-  list_array args;
-  list_array_init(&args, list_array_size(bb->args));
-  for (size_t i = 1; i < list_array_size(bb->args); i++)
-  {
-    if (h != 0 && (i == h || i == h + 1))
-      continue;
-    list_array_add(&args, bb->args->data[i]);
-  }
+  char* description = NULL;
+  mcsh_value* H = bargs_value(&ba, "H");
+  if (H != NULL && H->string[0] != '\0')
+    description = strdup_checked(H->string);
 
   mcsh_signature sg;
-  mcsh_signature_parse_values(module, &sg, &args, bb->status);
+  mcsh_signature_parse_values(module, &sg, &ba.P.extra_values, bb->status);
   PROPAGATE(bb->status);
   sg.description = description;
-  sg_assign_docs(bb, &sg);
+  sg_assign_docs(bb, &ba.P.extra_values, &sg, &module->vm->logger);
 
   // -h prints the help for this script and exits
   for (unsigned int i = 1; i < vm->argc; i++)
@@ -1338,7 +1417,7 @@ builtin_signature(mcsh_bb* bb)
   }
 
   maybe_assign(bb->output, &mcsh_null);
-  list_array_finalize(&args);
+  bargs_free(&ba);
   list_array_finalize(&A);
   return true;
 }

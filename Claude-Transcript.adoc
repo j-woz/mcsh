@@ -928,3 +928,20 @@ Open items:
   instead of printf.  The three loop tests that expected those lines (4204-break,
   4205-continue, 4206-forever) have their .out files regenerated.  Loop tests 42xx
   run; full suite not run.
+
+== 2026-12-14 20:12:24
+
+* Signature flags: a flag with no type and no default (-j) is bool.  -j: (a colon
+  with no type) takes any type; -o=out keeps its default and stays a value flag.
+  sg_parse_string sets the type.  README signature table updated.
+  Targeted flag tests (3205, 3206, 5207, 5210, 5214) run; full suite not run.
+
+== 2026-12-14 20:19:00
+
+* Builtin flags: src/builtins.c gains a small API (bflag table, bargs_parse,
+  bargs_flag, bargs_value, bargs_free).  Declared "-NAME" flags are consumed
+  from a builtin's words; other words, including unknown "-x", stay
+  positional with their docs.  signature now uses it for -H "text", replacing
+  sg_desc_index.  Help output for rmbaks.mc -h unchanged.
+  Targeted tests 3030, 3031, 3205, 3206, 3805, 5207, 5210, 5214 pass; full
+  suite not run.
