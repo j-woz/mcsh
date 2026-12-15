@@ -1247,16 +1247,14 @@ sg_slot_row(mcsh_vm* vm, size_t width, const char* label,
   free(text);
 }
 
-/** Print the python-style help screen for a script's signature */
+/** The usage line for a name and signature, e.g. "usage: f [P]".
+    With help set, -h is listed too. */
 static void
-sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
+sg_print_usage(const char* name, mcsh_signature* sg, bool help)
 {
-  const char* script = vm->argv[0];
-  const char* base = strrchr(script, '/');
-  base = base != NULL ? base + 1 : script;
-
-  // The usage line
-  printf("usage: %s [-h]", base);
+  printf("usage: %s", name);
+  if (help)
+    printf(" [-h]");
   for (uint16_t i = 0; i < sg->count; i++)
   {
     mcsh_slot* slot = &sg->slots[i];
@@ -1274,6 +1272,17 @@ sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
   else if (sg->extras)
     printf(" [...]");
   printf("\n");
+}
+
+/** Print the python-style help screen for a script's signature */
+static void
+sg_print_help(mcsh_vm* vm, mcsh_signature* sg)
+{
+  const char* script = vm->argv[0];
+  const char* base = strrchr(script, '/');
+  base = base != NULL ? base + 1 : script;
+
+  sg_print_usage(base, sg, true);
   if (sg->description != NULL)
     printf("\n%s\n", sg->description);
 
@@ -1476,8 +1485,27 @@ builtin_doc(mcsh_bb* bb)
   RAISE_IF(f->type != MCSH_VALUE_FUNCTION, bb->status, NULL, 0,
            "mcsh.invalid_arguments",
            "?: not a function: '%s'", name->string);
+  // The usage line shows the parameters, then the doc if there is one
+  mcsh_signature* sg = &f->function->signature;
+  sg_print_usage(name->string, sg, false);
   if (f->function->doc != NULL)
     printf("%s\n", f->function->doc);
+
+  // Then each parameter with its doc, type and default, as in -h
+  size_t width = 2;
+  for (uint16_t i = 0; i < sg->count; i++)
+  {
+    char label[256];
+    sg_label(&sg->slots[i], label, sizeof(label));
+    if (strlen(label) > width)
+      width = strlen(label);
+  }
+  for (uint16_t i = 0; i < sg->count; i++)
+  {
+    char label[256];
+    sg_label(&sg->slots[i], label, sizeof(label));
+    sg_slot_row(bb->module->vm, width, label, &sg->slots[i]);
+  }
   *bb->output = &mcsh_null;
   return true;
 }
