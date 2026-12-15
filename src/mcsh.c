@@ -4187,7 +4187,6 @@ set_positional_next(mcsh_signature* sg, mcsh_value* value, bool text,
     buffer_finalize(&B);
     return true;
   }
-  printf("set extra:\n");
   mcsh_value* bound = value;
   if (sg->rest_type != MCSH_VALUE_ANY)
   {
