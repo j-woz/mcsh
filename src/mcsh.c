@@ -2710,6 +2710,11 @@ sg_parse_string(mcsh_module* module,
            "mcsh.syntax_error",
            "-h is reserved for help: '%s'", text);
 
+  // A flag with neither a type nor a default is a bool flag: -v alone.
+  // -v: (a colon with no type) takes any type, and -o=out has a default.
+  if (flag && c1 == NULL && dflt_text == NULL)
+    type = MCSH_VALUE_BOOL;
+
   // Equals-form default: name=value or name:type=value.  This arrives as
   // a separate token and overrides any colon-form default above.
   if (dflt_text != NULL)
