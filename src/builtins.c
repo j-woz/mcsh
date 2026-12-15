@@ -1955,7 +1955,17 @@ builtin_sh(mcsh_bb* bb)
 static bool
 builtin_list_create(mcsh_bb* bb)
 {
-  mcsh_value* result = mcsh_value_new_list(bb->module->vm);
+  // list a b c: the words after the command name are the initial items
+  mcsh_logger* logger = &bb->module->vm->logger;
+  size_t n = list_array_size(bb->args) - 1;
+  mcsh_value* result = mcsh_value_new_list_sized(bb->module->vm, n);
+  for (size_t i = 1; i <= n; i++)
+  {
+    mcsh_value* item = bb->args->data[i];
+    mcsh_resolve(item);
+    mcsh_value_grab(logger, item);
+    list_array_add(result->list, item);
+  }
   maybe_assign(bb->output, result);
   return true;
 }
