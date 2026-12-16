@@ -1,5 +1,6 @@
 
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,8 +27,12 @@ mcsh_exec(mcsh_module* module,
   if (pid != 0)
   {
     int wstatus;
-    waitpid(pid, &wstatus, 0);
-    exitcode = WEXITSTATUS(wstatus);
+    // Retry if a signal (e.g. Ctrl-C in an interactive session) interrupts
+    while (waitpid(pid, &wstatus, 0) < 0 && errno == EINTR)
+      ;
+    // A command killed by a signal gives 128 + the signal, as in zsh
+    exitcode = WIFSIGNALED(wstatus) ? 128 + WTERMSIG(wstatus)
+                                    : WEXITSTATUS(wstatus);
   }
   else
   {

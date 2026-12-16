@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // #include "strlcpyj.h"
 
@@ -142,6 +143,10 @@ mcsh_start_interactive(mcsh_module* module,
   char* code;
   bool b;
   bool result = true;
+
+  // Ctrl-C returns to a clean prompt instead of exiting
+  mcsh_iface_interrupt_begin();
+
   while (true)
   {
     char* user_prompt;
@@ -163,6 +168,7 @@ mcsh_start_interactive(mcsh_module* module,
 
     if (status->code != MCSH_OK) break;
   }
+  mcsh_iface_interrupt_end();
   mcsh_log(logger, MCSH_LOG_SYSTEM, MCSH_INFO,
            "interactive session stop.");
   return result;

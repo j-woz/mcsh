@@ -1,3 +1,5 @@
+#include <signal.h>
+#include <string.h>
 
 #include <ctype.h>
 #include <langinfo.h>
@@ -217,6 +219,75 @@ mcsh_iface_readline_version(void)
 #endif
 }
 
+/** Set by the SIGINT handler; the readline hook acts on it in normal
+    context, since readline functions are not async-signal-safe */
+static volatile sig_atomic_t sigint_pending = 0;
+static struct sigaction sigint_old;
+static bool sigint_on = false;
+#ifdef HAVE_LIBREADLINE
+static rl_hook_func_t* rl_hook_old;
+static int rl_catch_old;
+#endif
+
+static void
+on_sigint(int sig)
+{
+  (void) sig;
+  sigint_pending = 1;
+}
+
+#ifdef HAVE_LIBREADLINE
+/** Called by readline while it waits for input.  If Ctrl-C came in,
+    throw away the line typed so far and redraw a clean prompt. */
+static int
+sigint_hook(void)
+{
+  if (sigint_pending)
+  {
+    sigint_pending = 0;
+    rl_replace_line("", 0);
+    rl_crlf();
+    rl_on_new_line();
+    rl_redisplay();
+  }
+  return 0;
+}
+#endif
+
+void
+mcsh_iface_interrupt_begin(void)
+{
+  if (sigint_on)
+    return;
+  // No SA_RESTART: a blocked read or wait is interrupted, so it returns
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = on_sigint;
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGINT, &sa, &sigint_old);
+#ifdef HAVE_LIBREADLINE
+  // Readline must not install its own SIGINT handler over ours
+  rl_catch_old = rl_catch_signals;
+  rl_catch_signals = 0;
+  rl_hook_old = rl_event_hook;
+  rl_event_hook = sigint_hook;
+#endif
+  sigint_on = true;
+}
+
+void
+mcsh_iface_interrupt_end(void)
+{
+  if (!sigint_on)
+    return;
+  sigaction(SIGINT, &sigint_old, NULL);
+#ifdef HAVE_LIBREADLINE
+  rl_event_hook = rl_hook_old;
+  rl_catch_signals = rl_catch_old;
+#endif
+  sigint_on = false;
+}
+
 bool
 mcsh_iface_get(const char* prompt, char** line)
 {
@@ -235,6 +306,8 @@ static bool
 iface_get_readline(const char* prompt, char** line)
 {
   fflush(stdout);
+  // A Ctrl-C that came during a command was already dealt with there
+  sigint_pending = 0;
 #ifdef HAVE_LIBREADLINE
   *line = readline(prompt);
   insert_history(*line);

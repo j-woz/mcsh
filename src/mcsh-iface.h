@@ -7,6 +7,13 @@
 
 bool mcsh_iface_get(const char* prompt, char** line);
 
+/** Ctrl-C (SIGINT) handling for an interactive session.  While it is on,
+    Ctrl-C does not exit mcsh: it clears the line being typed and gives a
+    clean prompt.  A running ! or sh command gets the signal from the
+    terminal itself.  Pair each begin with an end. */
+void mcsh_iface_interrupt_begin(void);
+void mcsh_iface_interrupt_end(void);
+
 /** True if Unicode features (e.g. the shamrock prompt) are on:
       MCSH_UNICODE=0        off
       MCSH_UNICODE_FORCE=1  on; switches to a UTF-8 locale if possible
