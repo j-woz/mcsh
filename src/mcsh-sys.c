@@ -14,7 +14,7 @@
 static const int chunk = 128;
 
 bool
-mcsh_exec(UNUSED mcsh_module* module,
+mcsh_exec(mcsh_module* module,
           char* cmd,
           char** a,
           mcsh_value** output,
@@ -39,6 +39,9 @@ mcsh_exec(UNUSED mcsh_module* module,
       exit(1);
     }
   }
+
+  // $? reads the exit code of the last ! or sh command
+  module->vm->exit_code_last = exitcode;
 
   mcsh_value* result = mcsh_value_new_int(exitcode);
   maybe_assign(output, result);

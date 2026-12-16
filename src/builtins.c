@@ -1920,7 +1920,6 @@ static bool
 builtin_sh(mcsh_bb* bb)
 {
   valgrind_assert(bb->args->size > 1);
-  printf("sh: %zi\n", bb->args->size);
   // Replace arg 0:
   bb->args->data[0] =
     mcsh_value_new_string("sh -c '");
@@ -1942,11 +1941,11 @@ builtin_sh(mcsh_bb* bb)
   mcsh_value_init_string(&end_quote, "'");
   list_array_add(bb->args, &end_quote);
   char* cmd = list_array_join_values(bb->args, " ");
-  printf("sh: %s\n", cmd);
   int rc = system(cmd);
-  // The program's exit code (not the raw wait status)
-  mcsh_value* result =
-    mcsh_value_new_int(WIFEXITED(rc) ? WEXITSTATUS(rc) : 128 + WTERMSIG(rc));
+  // The program's exit code (not the raw wait status).  $? reads it.
+  int code = WIFEXITED(rc) ? WEXITSTATUS(rc) : 128 + WTERMSIG(rc);
+  bb->module->vm->exit_code_last = code;
+  mcsh_value* result = mcsh_value_new_int(code);
   free(cmd);
   maybe_assign(bb->output, result);
   return true;
