@@ -8,12 +8,11 @@ cd $this
 os mkdir data
 cd data
 
-= files (( list ))
-+ $files f g h
+= files (( list f g h ))
 
 foreach f $files {
   ! touch $f
-  # Keep making numbered backups until random % 4 == 0.
+  # Keep making numbered backups until condition:
   loop while { $ $random % 8 != 0 } {
     ! cp -v "--backup=numbered" $f (( + $f ".bak" ))
   }
